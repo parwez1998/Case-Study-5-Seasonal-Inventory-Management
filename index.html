@@ -1,1361 +1,585 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>ToyJoy Inventory Optimization & Supply Chain Intelligence Deck</title>
-  <link rel="stylesheet" href="styles.css">
-  
-  <!-- Preconnect to Google Fonts -->
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
-
-  <!-- Charting & Parsing Libraries: CDN with robust local fallback -->
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Case Study 5 · ToyJoy Seasonal Inventory Management</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
   <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.0/dist/echarts.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/papaparse@5.4.1/papaparse.min.js"></script>
   <script>
-    // Offline local fallback if CDN is blocked or offline
-    if (typeof echarts === 'undefined') {
-      document.write('<script src="lib/echarts.min.js"><\/script>');
-    }
-    if (typeof Papa === 'undefined') {
-      document.write('<script src="lib/papaparse.min.js"><\/script>');
-    }
+    if (typeof echarts === 'undefined') document.write('<script src="lib/echarts.min.js"><\/script>');
+    if (typeof Papa === 'undefined') document.write('<script src="lib/papaparse.min.js"><\/script>');
   </script>
 </head>
-<body class="light-theme">
+<body>
+  <div id="meeting-spotlight"></div>
 
-  <!-- Spotlight Halo for Meeting Mode -->
-  <div id="meeting-spotlight-halo"></div>
-
-  <!-- Primary Application Container -->
   <div id="app-container">
-    
-    <!-- Executive Header Bar -->
     <header id="app-header">
       <div class="header-left">
-        <a href="#" class="brand-badge" title="ToyJoy Supply Chain Intelligence">
-          <div class="brand-logo-icon">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"></path>
-              <polyline points="3.27 6.96 12 12.01 20.73 6.96"></polyline>
-              <line x1="12" y1="22.08" x2="12" y2="12"></line>
-            </svg>
-          </div>
-          <span>ToyJoy Intelligence</span>
-        </a>
-
-        <!-- Dynamic Data Status Badge -->
-        <div class="data-status-chip" id="data-status-badge">
-          <span class="status-dot-pulse"></span>
-          <span id="data-status-text">Connecting to dataset...</span>
-        </div>
+        <span class="brand-badge">
+          <span class="brand-logo">TJ</span>
+          <span>ToyJoy Inventory</span>
+        </span>
+        <span class="data-status-badge" id="data-status-badge">
+          <span class="status-dot"></span>
+          <span id="data-status-text">Loading data…</span>
+        </span>
       </div>
-
       <div class="header-right">
-        <!-- Slicer Rail Toggle -->
-        <button class="header-btn" id="btn-toggle-slicers" title="Toggle Slicers Panel (S)">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"></polygon></svg>
-          <span>Filters</span>
-        </button>
-
-        <!-- Meeting Mode Pill -->
-        <button class="header-btn meeting-mode-pill" id="btn-meeting-mode" title="Meeting Presentation Mode (M)">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="8" x2="12" y2="12"></line><line x1="12" y1="16" x2="12.01" y2="16"></line></svg>
-          <span>Meeting Mode</span>
-        </button>
-
-        <!-- Global Font Zoom Controls -->
-        <div class="zoom-group">
-          <button class="zoom-btn" id="btn-zoom-out" title="Decrease Font Size (A-)">A-</button>
-          <span class="zoom-display" id="zoom-level-text">100%</span>
-          <button class="zoom-btn" id="btn-zoom-in" title="Increase Font Size (A+)">A+</button>
+        <button class="hdr-btn active-green" id="btn-explain" title="Toggle plain-English vs technical inventory labels">Explain Simply: ON</button>
+        <button class="hdr-btn" id="btn-glossary" title="Open plain-English Glossary">Glossary</button>
+        <button class="hdr-btn" id="btn-slicers" title="Toggle Filters panel">Filters</button>
+        <div class="zoom-grp">
+          <button class="zoom-btn" id="btn-zoom-out" title="Decrease text size">A-</button>
+          <span class="zoom-lbl" id="zoom-label">100%</span>
+          <button class="zoom-btn" id="btn-zoom-in" title="Increase text size">A+</button>
         </div>
-
-        <!-- Speaker Notes Drawer Toggle -->
-        <button class="header-btn" id="btn-toggle-notes" title="Speaker Talking Points (N)">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line></svg>
-          <span>Notes</span>
-        </button>
-
-        <!-- Diagnostics Panel Toggle -->
-        <button class="header-btn" id="btn-toggle-diagnostics" title="Diagnostics Panel (D)">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="2" width="20" height="20" rx="2.18" ry="2.18"></rect><line x1="7" y1="2" x2="7" y2="22"></line><line x1="17" y1="2" x2="17" y2="22"></line><line x1="2" y1="12" x2="22" y2="12"></line></svg>
-          <span>Diag</span>
-        </button>
-
-        <!-- Slide Overview Grid -->
-        <button class="header-btn" id="btn-overview-grid" title="Slide Overview Grid (G)">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"></rect><rect x="14" y="3" width="7" height="7"></rect><rect x="14" y="14" width="7" height="7"></rect><rect x="3" y="14" width="7" height="7"></rect></svg>
-          <span>Overview</span>
-        </button>
-
-        <!-- Assumptions Modal -->
-        <button class="header-btn" id="btn-assumptions-modal" title="Data Governance & Assumptions">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"></path><line x1="12" y1="17" x2="12.01" y2="17"></line></svg>
-          <span>Methods</span>
-        </button>
-
-        <!-- Theme Toggle -->
-        <button class="header-btn" id="btn-toggle-theme" title="Toggle Light / Dark Theme">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg>
-          <span id="theme-btn-text">Dark</span>
-        </button>
-
-        <!-- Fullscreen Toggle -->
-        <button class="header-btn" id="btn-fullscreen" title="Toggle Fullscreen (F)">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"></path></svg>
-        </button>
+        <button class="hdr-btn" id="btn-meet" title="Meeting Mode (M): larger text, hide filters, cursor spotlight">Meet</button>
+        <button class="hdr-btn" id="btn-theme" title="Toggle Light / Dark theme">Theme</button>
+        <button class="hdr-btn" id="btn-notes" title="Speaker Notes (N)">Notes</button>
+        <button class="hdr-btn" id="btn-overview" title="Slide Overview Grid (G)">Grid</button>
+        <button class="hdr-btn" id="btn-help" title="Shortcuts & Tour (?)">?</button>
+        <button class="hdr-btn primary" id="btn-print" title="Print / Save 12-page 16:9 PDF">PDF</button>
+        <button class="hdr-btn" id="btn-fullscreen" title="Fullscreen (F)">Full</button>
       </div>
     </header>
 
-    <!-- Filter Banner Strip -->
-    <div id="filter-banner">
-      <div class="filter-banner-left">
-        <span class="filter-counter-badge" id="active-filters-count">Showing 18,840 of 18,840 rows</span>
-        <div id="active-filters-chips" style="display: flex; gap: 5px; align-items: center; flex-wrap: wrap;"></div>
-      </div>
-
-      <!-- Missing Stock Treatment Toggle -->
-      <div class="stock-toggle-group" title="Select treatment for 753 missing weekly stock records">
-        <span style="font-size: 11px; font-weight: 600; color: var(--text-dim);">Stock Treatment:</span>
-        <button class="toggle-switch-btn active" id="btn-treatment-interp" data-mode="interp">Interpolate (Default)</button>
-        <button class="toggle-switch-btn" id="btn-treatment-exclude" data-mode="exclude">Exclude Missing</button>
-      </div>
-    </div>
-
-    <!-- Main Presentation Deck Viewport -->
     <div id="deck-viewport">
-      
-      <!-- Slicer Sidebar Rail (240px Collapsible Desktop Rail) -->
       <aside id="slicer-panel">
-        <div class="slicer-header">
-          <div class="slicer-title">
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"></polygon></svg>
-            <span>Interactive Slicers</span>
-          </div>
-          <button class="slicer-reset-btn" id="btn-reset-filters">Reset All</button>
+        <div class="slicer-top">
+          <span class="slicer-title">Click to Focus</span>
+          <button class="reset-btn" id="btn-reset-filters">Reset</button>
         </div>
+        <div class="filter-counter" id="filter-counter">Showing <strong>18,840</strong> of 18,840 records</div>
+        <div class="active-pills" id="active-pills"></div>
 
-        <!-- Product Search -->
-        <div class="slicer-group">
-          <label class="slicer-label">Search Product / SKU</label>
-          <input type="text" id="slicer-search" class="slicer-input" placeholder="Name or AF10x, PZ20x...">
+        <div class="slicer-grp">
+          <div class="slicer-grp-hdr"><span>Category</span><span style="font-size:10px;font-weight:500;">Click to filter</span></div>
+          <div class="chip-wrap" id="slicer-category"></div>
         </div>
-
-        <!-- Category Filter -->
-        <div class="slicer-group">
-          <label class="slicer-label">Category</label>
-          <div class="slicer-chip-grid" id="slicer-category-chips"></div>
+        <div class="slicer-grp">
+          <div class="slicer-grp-hdr"><span>Product</span></div>
+          <input type="text" class="search-input" id="slicer-product-search" placeholder="Search toy name or ID…" />
+          <select id="slicer-product-select" style="margin-top:5px;width:100%;padding:5px 7px;border:1px solid var(--border-strong);border-radius:6px;background:var(--bg-card);color:var(--text-main);font-size:12px;">
+            <option value="">All 24 Products</option>
+          </select>
         </div>
-
-        <!-- Channel / Store Filter -->
-        <div class="slicer-group">
-          <label class="slicer-label">Store & Channel</label>
-          <div class="slicer-chip-grid" id="slicer-store-chips"></div>
+        <div class="slicer-grp">
+          <div class="slicer-grp-hdr"><span>Store / Channel</span></div>
+          <div class="chip-wrap" id="slicer-channel-quick" style="margin-bottom:4px;"></div>
+          <div class="chip-wrap" id="slicer-store"></div>
         </div>
-
-        <!-- Season Filter -->
-        <div class="slicer-group">
-          <label class="slicer-label">Season Window</label>
-          <div class="slicer-chip-grid" id="slicer-season-chips"></div>
+        <div class="slicer-grp">
+          <div class="slicer-grp-hdr"><span>Season</span></div>
+          <div class="chip-wrap" id="slicer-season"></div>
         </div>
-
-        <!-- Operating Year Filter Strip -->
-        <div class="slicer-group">
-          <label class="slicer-label">Operating Year</label>
-          <div class="slicer-chip-grid" id="slicer-year-chips"></div>
+        <div class="slicer-grp">
+          <div class="slicer-grp-hdr"><span>Year</span></div>
+          <div class="chip-wrap" id="slicer-year"></div>
         </div>
-
-        <!-- Product Classification Filter -->
-        <div class="slicer-group">
-          <label class="slicer-label">Inventory Health Class</label>
-          <div class="slicer-chip-grid" id="slicer-class-chips"></div>
+        <div class="slicer-grp">
+          <div class="slicer-grp-hdr"><span>Product Health</span></div>
+          <div class="chip-wrap" id="slicer-health"></div>
         </div>
-
-        <!-- Excess Threshold Control -->
-        <div class="slicer-group">
-          <label class="slicer-label">
-            <span>Excess Threshold</span>
-            <span id="excess-threshold-val" style="color: var(--cat-action-figures);">8 Wks</span>
+        <div class="slicer-grp">
+          <div class="slicer-grp-hdr"><span>Missing Stock (753 blank)</span></div>
+          <label class="toggle-check">
+            <input type="checkbox" id="chk-exclude-blank" />
+            <span>Exclude blank rows from stock metrics (Default: Estimate between weeks)</span>
           </label>
-          <input type="range" id="slicer-excess-threshold" class="sim-slider" min="4" max="16" step="1" value="8">
-          <span style="font-size: 10px; color: var(--text-dim); margin-top: 2px;">Stock &gt; N weeks of 13-wk sales is excess</span>
         </div>
       </aside>
 
-      <!-- Slide Stage Area -->
       <main id="stage-container">
-        
-        <!-- ===================================================================
-             SLIDE 1: Title & Executive Summary
-             =================================================================== -->
-        <section class="slide active" id="slide-1" data-slide-index="0">
-          <div class="hero-banner-container">
-            <div class="hero-bg-blobs"></div>
-            <div class="hero-content">
-              <div class="hero-tag-row">
-                <span class="slide-tag" style="background: rgba(255,255,255,0.15); color: #FFFFFF; border-color: rgba(255,255,255,0.25);">
-                  Executive Deliverable · 3-Year Inventory Audit (2023–2026)
-                </span>
-              </div>
-              <h1 class="hero-title">ToyJoy Inventory Optimization & Supply Chain Intelligence</h1>
-              <p class="hero-subtitle">
-                Omnichannel Audit of 18,840 Store-Weeks: Resolving Post-Holiday Overstocking (₹40.9L Capital Tied Up) & Eliminating Peak-Season Stockouts (8.35% Out-of-Stock Rate) Across 5 Retail & Online Nodes
-              </p>
-
-              <!-- 5 Frosted Glass KPI Cards -->
-              <div class="hero-kpi-grid">
-                <div class="frosted-kpi-card">
-                  <div class="kpi-header-row">
-                    <span class="kpi-label">Units Sold</span>
-                    <span class="kpi-delta-badge neutral" style="background: rgba(255,255,255,0.15); color: #E2E8F0;">157 Wks</span>
-                  </div>
-                  <div class="kpi-val-row">
-                    <span class="kpi-value" id="s1-kpi-units">161,426</span>
-                    <svg class="kpi-sparkline" id="sparkline-units"></svg>
-                  </div>
-                  <span class="kpi-sub">Across 24 Active SKUs</span>
-                </div>
-
-                <div class="frosted-kpi-card">
-                  <div class="kpi-header-row">
-                    <span class="kpi-label">Total Revenue</span>
-                    <span class="kpi-delta-badge positive">▲ 52.0% Margin</span>
-                  </div>
-                  <div class="kpi-val-row">
-                    <span class="kpi-value" id="s1-kpi-rev">₹18.49 Cr</span>
-                    <svg class="kpi-sparkline" id="sparkline-rev"></svg>
-                  </div>
-                  <span class="kpi-sub">+₹9.61 Cr Gross Profit</span>
-                </div>
-
-                <div class="frosted-kpi-card">
-                  <div class="kpi-header-row">
-                    <span class="kpi-label">Annualized Turnover</span>
-                    <span class="kpi-delta-badge positive">▲ 9.56x / Yr</span>
-                  </div>
-                  <div class="kpi-val-row">
-                    <span class="kpi-value" id="s1-kpi-turnover">9.56x</span>
-                    <svg class="kpi-sparkline" id="sparkline-turnover"></svg>
-                  </div>
-                  <span class="kpi-sub">28.76x Total 3-Yr Turn</span>
-                </div>
-
-                <div class="frosted-kpi-card">
-                  <div class="kpi-header-row">
-                    <span class="kpi-label">Stockout Rate</span>
-                    <span class="kpi-delta-badge negative">▼ 8.35% Out</span>
-                  </div>
-                  <div class="kpi-val-row">
-                    <span class="kpi-value" id="s1-kpi-stockout" style="color: #F87171;">8.35%</span>
-                    <svg class="kpi-sparkline" id="sparkline-stockout"></svg>
-                  </div>
-                  <span class="kpi-sub">1,574 Store-Weeks Lost</span>
-                </div>
-
-                <div class="frosted-kpi-card">
-                  <div class="kpi-header-row">
-                    <span class="kpi-label">Excess Stock Value</span>
-                    <span class="kpi-delta-badge negative">▼ Tied Capital</span>
-                  </div>
-                  <div class="kpi-val-row">
-                    <span class="kpi-value" id="s1-kpi-excess">₹40.93 L</span>
-                    <svg class="kpi-sparkline" id="sparkline-excess"></svg>
-                  </div>
-                  <span class="kpi-sub">Latest Snapshot (8-Wk Cover)</span>
-                </div>
-              </div>
-            </div>
+        <!-- SLIDE 1: CASE OVERVIEW -->
+        <section class="slide active" id="slide-1" data-slide="0">
+          <div class="hero-card">
+            <span class="hero-eyebrow">TOYJOY RETAIL &amp; ONLINE · 3-YEAR SEASONAL INVENTORY AUDIT</span>
+            <h1 class="hero-title">Stop Cash Piling Up in Slow Toys — Keep Top Sellers in Stock for Peaks</h1>
+            <p class="hero-sub">After the last holiday season, ToyJoy saw unsold stock piling up on slow movers while popular toys repeatedly ran out during festivals. We analyzed 3 years of weekly data across 4 retail stores (ST01–ST04) and online (ONL01) to fix overstock, prevent stockouts, and free up working capital.</p>
           </div>
-
-          <!-- Bottom Row: Semicircle Stockout Gauge & Category Revenue Mix -->
-          <div class="grid-2-col" style="flex: 1; margin-top: 2px;">
+          <div class="grid-3-col">
             <div class="card">
-              <div class="card-header">
-                <h3 class="card-title">
-                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"></path></svg>
-                  <span>Omnichannel Stockout Rate Gauge (%)</span>
-                </h3>
-                <button class="card-action-btn btn-focus-chart" data-chart="s1-chart-gauge">Focus</button>
-              </div>
-              <div class="chart-container" id="s1-chart-gauge"></div>
-              <div class="chart-insight" id="s1-insight-gauge">
-                <span>Current portfolio stockout rate (<strong>8.35%</strong>) exceeds the 5.0% supply chain target, causing an estimated <strong>₹1.42 Cr in lost retail revenue</strong>.</span>
-              </div>
+              <div class="card-header"><h3 class="card-title"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="4"/></svg><span>3 Core Objectives</span></h3></div>
+              <ul class="clean-list">
+                <li><strong>Spot Cash Traps:</strong> Find toys with high unsold stock and slow weekly sales.</li>
+                <li><strong>Predict Peak Demand:</strong> Map how sales jump during festivals and school holidays.</li>
+                <li><strong>Right-Size Reorders:</strong> Balance stock levels to cut waste and stop missed sales.</li>
+              </ul>
             </div>
-
             <div class="card">
-              <div class="card-header">
-                <h3 class="card-title">
-                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>
-                  <span>Category Revenue Contribution & Average Inventory Share (%)</span>
-                </h3>
-                <button class="card-action-btn btn-focus-chart" data-chart="s1-chart-mix">Focus</button>
-              </div>
-              <div class="chart-container" id="s1-chart-mix"></div>
-              <div class="chart-insight" id="s1-insight-mix">
-                <span>Action Figures and Board Games capture <strong>61.8% of total revenue</strong>, requiring tighter reorder point buffers during festive surges.</span>
-              </div>
+              <div class="card-header"><h3 class="card-title"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3v18h18"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/></svg><span>Core Business Measures</span></h3></div>
+              <ul class="clean-list">
+                <li><strong><span data-jargon="turnover">How Fast Stock Sells (Turnover)</span> &amp; Units Sold:</strong> Sales speed vs. average stock held.</li>
+                <li><strong><span data-jargon="stockout">How Often Shelves Are Empty</span>:</strong> Share of weeks with zero stock on hand.</li>
+                <li><strong><span data-jargon="excess">Cash Tied Up in Extra Stock</span>:</strong> Cost value sitting above 8 weeks of cover.</li>
+              </ul>
             </div>
-          </div>
-        </section>
-
-        <!-- ===================================================================
-             SLIDE 2: Business Context, Objectives & Scope
-             =================================================================== -->
-        <section class="slide" id="slide-2" data-slide-index="1">
-          <div class="slide-header">
-            <div class="slide-title-row">
-              <div class="slide-title-wrap">
-                <span class="slide-icon-chip">
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg>
-                </span>
-                <h1 class="slide-title">Business Context, Strategic Objectives & Scope</h1>
-              </div>
-              <span class="slide-tag">Strategic Mandate</span>
-            </div>
-            <p class="slide-takeaway">Resolving the Dual Problem of Holiday Bullwhip Overstocking and Fast-Mover Stockouts Across 5 Retail & Online Nodes</p>
-          </div>
-
-          <div class="slide-body">
-            <div class="grid-2-col">
-              <!-- Left: Business Problem & Mandate -->
-              <div class="card">
-                <div class="card-header">
-                  <h3 class="card-title">Business Challenge & Omnichannel Operating Reality</h3>
-                </div>
-                <div style="display: flex; flex-direction: column; gap: 8px; font-size: calc(var(--fs-body) * var(--zoom-multiplier)); line-height: 1.45;">
-                  <p><strong>The Omnichannel Network:</strong> ToyJoy operates 4 high-street retail stores (ST01–ST04) in top Indian metros and a centralized eCommerce portal (ONL01), managing 24 core toy SKUs across 4 primary categories.</p>
-                  <p><strong>The Dual Inventory Dilemma:</strong></p>
-                  <ul style="padding-left: 18px; display: flex; flex-direction: column; gap: 5px;">
-                    <li><strong>Post-Holiday Bullwhip Overstock:</strong> Substantial capital (₹40.9L at 8-week threshold) remains locked in slow-moving SKUs following Christmas & Diwali surges, accumulating holding costs and depreciation.</li>
-                    <li><strong>Peak Festive Stockouts:</strong> 8.35% of all product-store weeks register zero inventory, specifically hitting high-velocity Hero SKUs (Superhero Mega Pack, Robot Transformer) during Children's Day and Diwali.</li>
-                  </ul>
-                  <p><strong>Strategic Objectives:</strong></p>
-                  <ul style="padding-left: 18px; display: flex; flex-direction: column; gap: 4px;">
-                    <li><strong>Capital Release:</strong> Markdown and liquidate bottom-quartile overstocked inventory.</li>
-                    <li><strong>Dynamic ROPs:</strong> Calibrate statistical reorder points and safety stock buffers based on seasonal uplift indices.</li>
-                    <li><strong>Capacity Balancing:</strong> Enforce 95th-percentile warehouse capacity guardrails per node.</li>
-                  </ul>
-                </div>
-              </div>
-
-              <!-- Right: KPI Formulas & Scope -->
-              <div class="card">
-                <div class="card-header">
-                  <h3 class="card-title">Standardized Metrics, Boundaries & Capacity Guardrails</h3>
-                </div>
-                <div style="display: flex; flex-direction: column; gap: 8px;">
-                  <div class="formula-card"><strong>Revenue</strong> = UnitsSold × UnitPrice (no recorded discounts)
-<strong>Gross Margin (%)</strong> = ((Revenue - (UnitsSold × UnitCost)) / Revenue) × 100
-<strong>Turnover (Period)</strong> = Total Units Sold / Average Weekly Total Stock
-<strong>Annualized Turnover</strong> = Turnover / 3.011 Years
-<strong>Stockout Rate (%)</strong> = (Store-Weeks with Stock = 0 / Total Store-Weeks) × 100
-<strong>Weeks of Cover (WOC)</strong> = UnitsInStock / (Trailing 13-Week Average Weekly Sales)
-<strong>Excess Inventory Value</strong> = max(0, UnitsInStock - (8 × 13-Wk Avg Sales)) × UnitCost
-<strong>Seasonal Index</strong> = Average Weekly Sales in Season / Average Weekly Sales in Regular</div>
-                  
-                  <div style="font-size: calc(var(--fs-caption) * var(--zoom-multiplier)); color: var(--text-muted); line-height: 1.4;">
-                    <strong>Scope & Guardrails:</strong><br>
-                    • Exactly 157 completed weeks (2023-11-26 to 2026-11-22), 24 active products, 5 stores.<br>
-                    • Warehouse capacity proxy = 95th percentile of weekly stock units per store (marked on time series).<br>
-                    • Lost sales units are estimated using nearest non-stockout weeks of the same season.
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-        </section>
-
-        <!-- ===================================================================
-             SLIDE 3: Data Overview & Data Cleaning
-             =================================================================== -->
-        <section class="slide" id="slide-3" data-slide-index="2">
-          <div class="slide-header">
-            <div class="slide-title-row">
-              <div class="slide-title-wrap">
-                <span class="slide-icon-chip">
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"></path></svg>
-                </span>
-                <h1 class="slide-title">Data Overview, Quality Scorecard & Cleaning Engine</h1>
-              </div>
-              <span class="slide-tag">Data Governance</span>
-            </div>
-            <p class="slide-takeaway">Systematic Normalization of 1,318 Inconsistent Category Labels and Linear Interpolation of 753 Missing Stock Records</p>
-          </div>
-
-          <div class="slide-body">
-            <!-- Scorecard Strip -->
-            <div class="grid-4-col">
-              <div class="card" style="border-left: 3px solid #10B981;">
-                <span class="kpi-label">Audited Rows</span>
-                <span class="kpi-value" style="font-size: 22px;">18,840</span>
-                <span class="kpi-sub">100% Unique Product-Store-Date Keys</span>
-              </div>
-              <div class="card" style="border-left: 3px solid var(--cat-action-figures);">
-                <span class="kpi-label">Category Normalization</span>
-                <span class="kpi-value" style="font-size: 22px;" id="clean-cat-count">1,318</span>
-                <span class="kpi-sub">Variants Mapped to 4 Mode Classes</span>
-              </div>
-              <div class="card" style="border-left: 3px solid #F59E0B;">
-                <span class="kpi-label">Missing Stock Imputations</span>
-                <span class="kpi-value" style="font-size: 22px;" id="clean-stock-count">753</span>
-                <span class="kpi-sub">Linear Neighbor Interpolation (4.0%)</span>
-              </div>
-              <div class="card" style="border-left: 3px solid #10B981;">
-                <span class="kpi-label">Integrity Violations</span>
-                <span class="kpi-value" style="font-size: 22px;">0</span>
-                <span class="kpi-sub">Zero Negative Values, Zero Price &le; Cost</span>
-              </div>
-            </div>
-
-            <div class="grid-2-col">
-              <!-- Left: Category Normalization Table -->
-              <div class="card">
-                <div class="card-header">
-                  <h3 class="card-title">Category Inconsistent Variant Normalization</h3>
-                </div>
-                <div class="table-wrapper" style="max-height: 250px;">
-                  <table class="data-table" id="category-variants-table">
-                    <thead>
-                      <tr>
-                        <th>Raw Label Variant</th>
-                        <th>Standardized Category</th>
-                        <th>Row Count</th>
-                        <th>Action Applied</th>
-                      </tr>
-                    </thead>
-                    <tbody id="category-variants-tbody">
-                      <!-- Filled dynamically in app.js -->
-                    </tbody>
-                  </table>
-                </div>
-                <div class="chart-insight">
-                  <span>Whitespace trimming, case fold, and product mode matching consolidated all 1,318 variants into 4 canonical categories.</span>
-                </div>
-              </div>
-
-              <!-- Right: Stock Imputation Engine & Toggle -->
-              <div class="card">
-                <div class="card-header">
-                  <h3 class="card-title">Missing Stock Treatment Impact Comparison</h3>
-                </div>
-                <div class="table-wrapper" style="max-height: 250px;">
-                  <table class="data-table">
-                    <thead>
-                      <tr>
-                        <th>Metric Dimension</th>
-                        <th>Option A: Interpolated (Default)</th>
-                        <th>Option B: Excluded Blank</th>
-                        <th>Variance Impact</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      <tr>
-                        <td><strong>Total Units Sold</strong></td>
-                        <td>161,426</td>
-                        <td>161,426</td>
-                        <td><span class="status-badge healthy">0.0% (Unaffected)</span></td>
-                      </tr>
-                      <tr>
-                        <td><strong>Total Revenue</strong></td>
-                        <td>₹18,49,23,422</td>
-                        <td>₹18,49,23,422</td>
-                        <td><span class="status-badge healthy">0.0% (Unaffected)</span></td>
-                      </tr>
-                      <tr>
-                        <td><strong>Average Weekly Stock</strong></td>
-                        <td id="td-interp-stock">5,613 units</td>
-                        <td id="td-exclude-stock">5,584 units</td>
-                        <td><span class="status-badge slow-mover">-0.5% (Tighter Base)</span></td>
-                      </tr>
-                      <tr>
-                        <td><strong>Stockout Rate</strong></td>
-                        <td id="td-interp-stockout">8.35% (1,574 wks)</td>
-                        <td id="td-exclude-stockout">8.70% (1,574 / 18,087)</td>
-                        <td><span class="status-badge overstocked">+0.35% (Filtered Base)</span></td>
-                      </tr>
-                      <tr>
-                        <td><strong>Annualized Turnover</strong></td>
-                        <td id="td-interp-turnover">9.56x</td>
-                        <td id="td-exclude-turnover">9.61x</td>
-                        <td><span class="status-badge healthy">+0.05x</span></td>
-                      </tr>
-                    </tbody>
-                  </table>
-                </div>
-                <div class="chart-insight">
-                  <span>Financial fields are 100% complete across all 18,840 records. Toggle in header allows instantaneous live recalculation.</span>
-                </div>
-              </div>
-            </div>
-          </div>
-        </section>
-
-        <!-- ===================================================================
-             SLIDE 4: Executive KPI Dashboard (Power BI View)
-             =================================================================== -->
-        <section class="slide" id="slide-4" data-slide-index="3">
-          <div class="slide-header">
-            <div class="slide-title-row">
-              <div class="slide-title-wrap">
-                <span class="slide-icon-chip">
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect><line x1="3" y1="9" x2="21" y2="9"></line><line x1="9" y1="21" x2="9" y2="9"></line></svg>
-                </span>
-                <h1 class="slide-title">Executive Supply Chain Performance Dashboard</h1>
-              </div>
-              <span class="slide-tag">Power BI View</span>
-            </div>
-            <p class="slide-takeaway">Weekly Sales Peaked at 1,780 Units in Festive Q4 while Online Channel Scaled to 28.5% Revenue Share</p>
-          </div>
-
-          <div class="slide-body">
-            <div class="grid-2-col">
-              <!-- Weekly Units Sold & Revenue Trend -->
-              <div class="card">
-                <div class="card-header">
-                  <h3 class="card-title">Monthly Units Sold vs Revenue (INR Lakhs)</h3>
-                  <button class="card-action-btn btn-focus-chart" data-chart="s4-chart-sales-trend">Focus</button>
-                </div>
-                <div class="chart-container" id="s4-chart-sales-trend"></div>
-                <div class="chart-insight" id="s4-insight-sales">
-                  <span>Festive quarters (Oct–Dec) drive <strong>38.4% of annual revenue</strong> with significant spike during Diwali and Christmas.</span>
-                </div>
-              </div>
-
-              <!-- Inventory Value Trend vs Units Sold -->
-              <div class="card">
-                <div class="card-header">
-                  <h3 class="card-title">Inventory Value at Cost (₹L) vs Total Units Sold</h3>
-                  <button class="card-action-btn btn-focus-chart" data-chart="s4-chart-inv-trend">Focus</button>
-                </div>
-                <div class="chart-container" id="s4-chart-inv-trend"></div>
-                <div class="chart-insight" id="s4-insight-inv">
-                  <span>Inventory value lags demand surges, peaking in January after festive seasons and triggering post-holiday holding drag.</span>
-                </div>
-              </div>
-            </div>
-
-            <!-- Bottom Row: Category Revenue Share & Store Distribution -->
-            <div class="grid-2-col">
-              <div class="card">
-                <div class="card-header">
-                  <h3 class="card-title">Revenue Share by Category (%)</h3>
-                  <button class="card-action-btn btn-focus-chart" data-chart="s4-chart-cat-donut">Focus</button>
-                </div>
-                <div class="chart-container" style="height: 200px;" id="s4-chart-cat-donut"></div>
-              </div>
-
-              <div class="card">
-                <div class="card-header">
-                  <h3 class="card-title">Store & Online Channel Revenue Distribution (₹ Lakhs)</h3>
-                  <button class="card-action-btn btn-focus-chart" data-chart="s4-chart-store-bar">Focus</button>
-                </div>
-                <div class="chart-container" style="height: 200px;" id="s4-chart-store-bar"></div>
-              </div>
-            </div>
-          </div>
-        </section>
-
-        <!-- ===================================================================
-             SLIDE 5: Product Performance & Pareto Analytics
-             =================================================================== -->
-        <section class="slide" id="slide-5" data-slide-index="4">
-          <div class="slide-header">
-            <div class="slide-title-row">
-              <div class="slide-title-wrap">
-                <span class="slide-icon-chip">
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="20" x2="18" y2="10"></line><line x1="12" y1="20" x2="12" y2="4"></line><line x1="6" y1="20" x2="6" y2="14"></line></svg>
-                </span>
-                <h1 class="slide-title">Product Velocity, Margins & 80/20 Pareto Distribution</h1>
-              </div>
-              <span class="slide-tag">SKU Economics</span>
-            </div>
-            <p class="slide-takeaway">Top 6 Hero Products Generate 52.4% of Total Revenue Led by Superhero Mega Pack and Dollhouse Playset</p>
-          </div>
-
-          <div class="slide-body">
-            <div class="grid-2-col">
-              <!-- Top 10 Product Ranking Bar with Toggle -->
-              <div class="card">
-                <div class="card-header">
-                  <div style="display: flex; align-items: center; gap: 8px;">
-                    <h3 class="card-title">Top 10 Product Ranking</h3>
-                    <div class="stock-toggle-group">
-                      <button class="toggle-switch-btn active" id="btn-top10-rev">By Revenue</button>
-                      <button class="toggle-switch-btn" id="btn-top10-units">By Units</button>
-                    </div>
-                  </div>
-                  <button class="card-action-btn btn-focus-chart" data-chart="s5-chart-ranking">Focus</button>
-                </div>
-                <div class="chart-container" id="s5-chart-ranking"></div>
-                <div class="chart-insight" id="s5-insight-ranking">
-                  <span><strong>Superhero Mega Pack (AF101)</strong> leads revenue generation at <strong>₹2.28 Cr (12.3% of total)</strong>.</span>
-                </div>
-              </div>
-
-              <!-- Pareto Cumulative Curve -->
-              <div class="card">
-                <div class="card-header">
-                  <h3 class="card-title">Pareto Cumulative Revenue Contribution Curve (%)</h3>
-                  <button class="card-action-btn btn-focus-chart" data-chart="s5-chart-pareto">Focus</button>
-                </div>
-                <div class="chart-container" id="s5-chart-pareto"></div>
-                <div class="chart-insight" id="s5-insight-pareto">
-                  <span>10 of 24 SKUs (41.7%) contribute <strong>72.5% of total revenue</strong>, validating a focused Class-A inventory control policy.</span>
-                </div>
-              </div>
-            </div>
-
-            <!-- Sortable Product Performance Table -->
             <div class="card">
-              <div class="card-header">
-                <h3 class="card-title">Product Portfolio Operational Summary (24 SKUs)</h3>
-                <span style="font-size: 11px; color: var(--text-dim);">Click headers to sort · Click rows to cross-filter</span>
+              <div class="card-header"><h3 class="card-title"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg><span>Scope &amp; Constraints</span></h3></div>
+              <ul class="clean-list">
+                <li><strong>3-Year Weekly Data:</strong> 157 weeks (Nov 2023 – Nov 2026) across 24 toys &amp; 5 channels.</li>
+                <li><strong>Storage Ceiling Proxy:</strong> Store capacity modeled at the usual 95th-percentile ceiling.</li>
+                <li><strong>Cleaning Rules:</strong> 1,318 category typos standardized; 753 blank stock rows documented.</li>
+              </ul>
+            </div>
+          </div>
+          <div>
+            <div class="section-label">5 Questions Leadership Asked Us to Answer</div>
+            <div class="grid-5-col">
+              <div class="q-card q1" onclick="window.tjGoSlide(5)"><span class="q-tag">Q1 · OVERSTOCK</span><span class="q-text">Which toys tie up the most cash?</span><span class="q-link">Slide 6 →</span></div>
+              <div class="q-card q2" onclick="window.tjGoSlide(6)"><span class="q-tag">Q2 · STOCKOUTS</span><span class="q-text">Which popular toys run out most often?</span><span class="q-link">Slide 7 →</span></div>
+              <div class="q-card q3" onclick="window.tjGoSlide(7)"><span class="q-tag">Q3 · SEASONS</span><span class="q-text">How do festivals &amp; holidays shift demand?</span><span class="q-link">Slide 8 →</span></div>
+              <div class="q-card q4" onclick="window.tjGoSlide(9)"><span class="q-tag">Q4 · ACTIONS</span><span class="q-text">What stock changes fit each toy group?</span><span class="q-link">Slide 10 →</span></div>
+              <div class="q-card q5" onclick="window.tjGoSlide(8)"><span class="q-tag">Q5 · REORDER</span><span class="q-text">When and how much should we reorder?</span><span class="q-link">Slide 9 →</span></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- SLIDE 2: EXECUTIVE SUMMARY -->
+        <section class="slide" id="slide-2" data-slide="1">
+          <div class="slide-header">
+            <div class="slide-title-row">
+              <div class="slide-title-wrap"><span class="slide-num-pill">SLIDE 02</span><h2 class="slide-title">ToyJoy Sold ₹18.5 Cr of Toys, Yet ₹41 Lakh Sits in Extra Stock While Shelves Run Empty 1 in 12 Weeks</h2></div>
+              <span class="hint-chip">All numbers live from filtered rows</span>
+            </div>
+            <p class="slide-headline">Headline KPIs, stockout gauge vs 5% target, and key takeaways across all 5 channels.</p>
+          </div>
+          <div class="kpi-grid-5" id="s2-kpi-grid"></div>
+          <div class="grid-asymmetric">
+            <div class="card">
+              <div class="card-header"><h3 class="card-title"><span><span data-jargon="stockout">How Often Shelves Are Empty</span> vs 5% Target</span><span class="info-icon" data-info="Target is under 5% out-of-stock weeks. Red zone means lost festive and regular sales.">i</span></h3><button class="card-action-btn btn-focus" data-chart="s2-gauge">Focus</button></div>
+              <p class="chart-how">How to read this chart: The needle shows the % of store-weeks with zero stock. Green (&lt;5%) is healthy; red (&gt;8%) means frequent missed sales.</p>
+              <div class="chart-container" id="s2-gauge"></div>
+            </div>
+            <div class="card">
+              <div class="card-header"><h3 class="card-title"><span>What We Found (Live Data Summary)</span></h3></div>
+              <ul class="clean-list" id="s2-findings" style="gap:10px;"></ul>
+            </div>
+          </div>
+        </section>
+
+        <!-- SLIDE 3: OUR DATA & CLEANING -->
+        <section class="slide" id="slide-3" data-slide="2">
+          <div class="slide-header">
+            <div class="slide-title-row">
+              <div class="slide-title-wrap"><span class="slide-num-pill">SLIDE 03</span><h2 class="slide-title">18,840 Weekly Records Cleaned: 1,318 Category Typos Fixed &amp; 753 Blank Stock Rows Documented</h2></div>
+              <div class="card-actions">
+                <button class="card-action-btn" id="btn-s3-interp">Use Estimated Stock (Default)</button>
+                <button class="card-action-btn" id="btn-s3-excl">Exclude Blank Stock Rows</button>
               </div>
-              <div class="table-wrapper" style="max-height: 220px;">
-                <table class="data-table" id="product-summary-table">
-                  <thead>
-                    <tr>
-                      <th data-sort="id">ID ⇕</th>
-                      <th data-sort="name">Product Name ⇕</th>
-                      <th data-sort="cat">Category ⇕</th>
-                      <th data-sort="units">Units Sold ⇕</th>
-                      <th data-sort="rev">Revenue (₹) ⇕</th>
-                      <th data-sort="margin">Margin % ⇕</th>
-                      <th data-sort="turnover">Turnover ⇕</th>
-                      <th data-sort="stockout">Stockout % ⇕</th>
-                      <th data-sort="woc">WOC (Wks) ⇕</th>
-                      <th data-sort="status">Health Class ⇕</th>
-                    </tr>
-                  </thead>
-                  <tbody id="product-summary-tbody">
-                    <!-- Populated dynamically -->
-                  </tbody>
+            </div>
+            <p class="slide-headline">10 unique source columns (24 toys × 5 stores × 157 weeks: Nov 2023 – Nov 2026). Note: ProductID appeared twice in the brief's table as a typo.</p>
+          </div>
+          <div class="grid-4-col" id="s3-scorecard"></div>
+          <div class="grid-asymmetric">
+            <div class="card">
+              <div class="card-header"><h3 class="card-title"><span>Source Data Dictionary (10 Unique Columns)</span></h3></div>
+              <div class="table-wrap" style="max-height:275px;">
+                <table class="bi-table">
+                  <thead><tr><th>Column</th><th>Type</th><th>What It Means</th><th>Why It Matters</th></tr></thead>
+                  <tbody id="s3-dict-body"></tbody>
                 </table>
               </div>
             </div>
-          </div>
-        </section>
-
-        <!-- ===================================================================
-             SLIDE 6: Overstock & Capital Tied Up
-             =================================================================== -->
-        <section class="slide" id="slide-6" data-slide-index="5">
-          <div class="slide-header">
-            <div class="slide-title-row">
-              <div class="slide-title-wrap">
-                <span class="slide-icon-chip">
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="1" y="3" width="15" height="13"></rect><polygon points="16 8 20 8 23 11 23 16 16 16 16 8"></polygon><circle cx="5.5" cy="18.5" r="2.5"></circle><circle cx="18.5" cy="18.5" r="2.5"></circle></svg>
-                </span>
-                <h1 class="slide-title">Overstock Analysis, Capital Tied Up & Capacity Guardrails</h1>
-              </div>
-              <span class="slide-tag">Working Capital</span>
-            </div>
-            <p class="slide-takeaway">₹40.9L Capital Locked in Excess Stock (&gt;8 Weeks Cover) Concentrated in Slow-Moving Premium Doll Sets and Giant Puzzles</p>
-          </div>
-
-          <div class="slide-body">
-            <div class="grid-2-col">
-              <!-- Treemap of Excess Capital Tied Up -->
-              <div class="card">
-                <div class="card-header">
-                  <h3 class="card-title">Tied-Up Capital Treemap by Category & SKU (₹ Lakhs)</h3>
-                  <button class="card-action-btn btn-focus-chart" data-chart="s6-chart-treemap">Focus</button>
-                </div>
-                <div class="chart-container" id="s6-chart-treemap"></div>
-                <div class="chart-insight" id="s6-insight-treemap">
-                  <span>Dolls & Board Games account for <strong>63.2% of total excess inventory value</strong>, with Dollhouse Playset locking ₹9.8L alone.</span>
-                </div>
-              </div>
-
-              <!-- 4-Quadrant Scatter Plot: Turnover vs Weeks of Cover -->
-              <div class="card">
-                <div class="card-header">
-                  <h3 class="card-title">Turnover (x) vs Weeks of Cover (y) Quadrant Matrix</h3>
-                  <button class="card-action-btn btn-focus-chart" data-chart="s6-chart-quadrant">Focus</button>
-                </div>
-                <div class="chart-container" id="s6-chart-quadrant"></div>
-                <div class="chart-insight" id="s6-insight-quadrant">
-                  <span><strong>Top-Left Quadrant:</strong> 5 Overstocked SKUs hold &gt;12 weeks of cover with turnover below 6.0x, flagging prime markdown candidates.</span>
-                </div>
-              </div>
-            </div>
-
-            <!-- Bottom: Capacity Proxy Line on Weekly Total Inventory -->
             <div class="card">
-              <div class="card-header">
-                <div style="display: flex; align-items: center; gap: 10px;">
-                  <h3 class="card-title">Weekly Total Stock Units vs 95th-Percentile Warehouse Capacity Proxy (7,850 Units)</h3>
-                </div>
-                <button class="card-action-btn btn-focus-chart" data-chart="s6-chart-capacity">Focus</button>
+              <div class="card-header"><h3 class="card-title"><span>1,318 Category Labels Standardized &amp; Derived Fields</span></h3></div>
+              <div class="table-wrap" style="max-height:145px;">
+                <table class="bi-table">
+                  <thead><tr><th>Raw Label Found</th><th>Cleaned Category</th><th>Rows Fixed</th></tr></thead>
+                  <tbody id="s3-cat-body"></tbody>
+                </table>
               </div>
-              <div class="chart-container" style="height: 190px;" id="s6-chart-capacity"></div>
-              <div class="chart-insight" id="s6-insight-capacity">
-                <span>Total inventory exceeded the 95th-percentile capacity threshold in <strong>8 post-holiday weeks</strong>, indicating seasonal space congestion.</span>
-              </div>
+              <div style="margin-top:8px;font-size:12px;line-height:1.45;color:var(--text-muted);" id="s3-derived-note"></div>
             </div>
           </div>
         </section>
 
-        <!-- ===================================================================
-             SLIDE 7: Stockouts & Lost Sales Risk
-             =================================================================== -->
-        <section class="slide" id="slide-7" data-slide-index="6">
+        <!-- SLIDE 4: INVENTORY & SALES KPI DASHBOARD -->
+        <section class="slide" id="slide-4" data-slide="3">
           <div class="slide-header">
             <div class="slide-title-row">
-              <div class="slide-title-wrap">
-                <span class="slide-icon-chip">
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><line x1="4.93" y1="4.93" x2="19.07" y2="19.07"></line></svg>
-                </span>
-                <h1 class="slide-title">Stockouts, Availability Leaks & Estimated Lost Sales</h1>
-              </div>
-              <span class="slide-tag">Availability Leakage</span>
+              <div class="slide-title-wrap"><span class="slide-num-pill">SLIDE 04</span><h2 class="slide-title">Sales Surge Every Holiday Season While Total Stock Value Nears Storage Limits</h2></div>
+              <div class="card-actions"><button class="card-action-btn" id="btn-s4-freq">View: Monthly</button></div>
             </div>
-            <p class="slide-takeaway">1,574 Product-Store Weeks Suffered Zero Stock Resulting in an Estimated ₹1.42 Cr in Uncaptured Demand</p>
+            <p class="slide-headline">Sales trend, stock value vs warehouse capacity ceiling, category share, and Retail vs Online split.</p>
           </div>
-
-          <div class="slide-body">
-            <div class="grid-2-col">
-              <!-- Stockout Rate by Category & Store Bar Chart -->
-              <div class="card">
-                <div class="card-header">
-                  <h3 class="card-title">Stockout Rate by Category & Store Location (%)</h3>
-                  <button class="card-action-btn btn-focus-chart" data-chart="s7-chart-stockout-bar">Focus</button>
+          <div class="analysis-layout">
+            <div class="analysis-charts-col">
+              <div class="grid-2-col">
+                <div class="card">
+                  <div class="card-header"><h3 class="card-title"><span>Units Sold &amp; Revenue Trend</span><span class="info-icon" data-info="Shows weekly or monthly sales volume and INR revenue across the 3-year window.">i</span></h3><button class="card-action-btn btn-focus" data-chart="s4-trend">Focus</button></div>
+                  <p class="chart-how">How to read this chart: Bars show units sold; purple line shows revenue. Peaks mark Diwali and Christmas.</p>
+                  <div class="chart-container chart-compact" id="s4-trend"></div>
                 </div>
-                <div class="chart-container" id="s7-chart-stockout-bar"></div>
-                <div class="chart-insight" id="s7-insight-bar">
-                  <span>Store <strong>ST03</strong> experienced the highest stockout frequency (<strong>10.4%</strong>), driven by replenishment transit delays.</span>
+                <div class="card">
+                  <div class="card-header"><h3 class="card-title"><span>Stock Units vs Warehouse Capacity Limit</span><span class="info-icon" data-info="Compares total weekly stock units against the 95th-percentile storage ceiling across stores.">i</span></h3><button class="card-action-btn btn-focus" data-chart="s4-value">Focus</button></div>
+                  <p class="chart-how">How to read this chart: Area shows stock on hand; dashed red line is the usual storage limit (95th percentile).</p>
+                  <div class="chart-container chart-compact" id="s4-value"></div>
                 </div>
               </div>
-
-              <!-- Month x Category Stockout Heatmap -->
-              <div class="card">
-                <div class="card-header">
-                  <h3 class="card-title">Stockout Incident Heatmap (Month of Year × Category)</h3>
-                  <button class="card-action-btn btn-focus-chart" data-chart="s7-chart-heatmap">Focus</button>
+              <div class="grid-2-col">
+                <div class="card">
+                  <div class="card-header"><h3 class="card-title"><span>Revenue by Category</span></h3><button class="card-action-btn btn-focus" data-chart="s4-cat">Focus</button></div>
+                  <div class="chart-container chart-compact" id="s4-cat"></div>
                 </div>
-                <div class="chart-container" id="s7-chart-heatmap"></div>
-                <div class="chart-insight" id="s7-insight-heatmap">
-                  <span>Stockouts cluster acutely in <strong>October (Diwali)</strong> and <strong>December (Christmas)</strong> due to inadequate pre-season buffer builds.</span>
+                <div class="card">
+                  <div class="card-header"><h3 class="card-title"><span>Retail Stores (ST01–ST04) vs Online (ONL01)</span></h3><button class="card-action-btn btn-focus" data-chart="s4-channel">Focus</button></div>
+                  <div class="chart-container chart-compact" id="s4-channel"></div>
                 </div>
               </div>
             </div>
+            <aside class="story-panel" id="s4-story"></aside>
+          </div>
+        </section>
 
-            <!-- Critical High-Demand Stockout SKUs Ranking -->
-            <div class="card">
-              <div class="card-header">
-                <h3 class="card-title">High-Demand Out-of-Stock SKUs (Estimated Lost Revenue Proxy)</h3>
-                <span style="font-size: 11px; color: var(--text-dim);">Estimated via sales in matching non-stockout seasonal weeks</span>
+        <!-- SLIDE 5: PRODUCT PERFORMANCE & REVENUE CONTRIBUTION -->
+        <section class="slide" id="slide-5" data-slide="4">
+          <div class="slide-header">
+            <div class="slide-title-row">
+              <div class="slide-title-wrap"><span class="slide-num-pill">SLIDE 05</span><h2 class="slide-title">Top Sellers Drive Most Revenue While Slow-Moving High-Cost Toys Sit on Shelves</h2></div>
+              <div class="card-actions">
+                <button class="card-action-btn" id="btn-s5-metric">Metric: Revenue</button>
+                <button class="card-action-btn" id="btn-s5-view">Show All 24 Table</button>
+                <button class="card-action-btn" id="btn-s5-export">Export CSV</button>
               </div>
-              <div class="table-wrapper" style="max-height: 210px;">
-                <table class="data-table" id="lost-sales-table">
-                  <thead>
-                    <tr>
-                      <th>Product</th>
-                      <th>Category</th>
-                      <th>Stockout Weeks</th>
-                      <th>Stockout Rate (%)</th>
-                      <th>Est. Lost Units</th>
-                      <th>Est. Lost Revenue (₹)</th>
-                      <th>Lost Margin (₹)</th>
-                      <th>Priority Action</th>
-                    </tr>
-                  </thead>
-                  <tbody id="lost-sales-tbody">
-                    <!-- Populated dynamically -->
+            </div>
+            <p class="slide-headline">Top 10 vs Bottom 10 toys, cumulative revenue concentration, and full 24-product health scorecard.</p>
+          </div>
+          <div class="analysis-layout">
+            <div class="analysis-charts-col" id="s5-charts-col">
+              <div class="card">
+                <div class="card-header"><h3 class="card-title"><span>Top 10 vs Bottom 10 Toys by Revenue / Units</span><span class="info-icon" data-info="Click any bar to filter the entire deck to that toy.">i</span></h3><button class="card-action-btn btn-focus" data-chart="s5-rank">Focus</button></div>
+                <div class="chart-container" id="s5-rank"></div>
+              </div>
+              <div class="card">
+                <div class="card-header"><h3 class="card-title"><span>Cumulative Revenue Share (How Few Toys Drive Sales)</span><span class="info-icon" data-info="Pareto curve ranking toys from highest to lowest revenue.">i</span></h3><button class="card-action-btn btn-focus" data-chart="s5-pareto">Focus</button></div>
+                <p class="chart-how">How to read this chart: Bars show each toy's revenue; orange line tracks the running % of total revenue.</p>
+                <div class="chart-container chart-compact" id="s5-pareto"></div>
+              </div>
+            </div>
+            <div class="card" id="s5-table-col" style="display:none;">
+              <div class="card-header"><h3 class="card-title"><span>All 24 Products Health Table (Click header to sort, row to focus)</span></h3><input type="text" class="search-input" id="s5-search" placeholder="Filter table…" style="width:180px;" /></div>
+              <div class="table-wrap" id="s5-table" style="max-height:480px;"></div>
+            </div>
+            <aside class="story-panel" id="s5-story"></aside>
+          </div>
+        </section>
+
+        <!-- SLIDE 6: OVERSTOCK & CASH TIED UP (Q1) -->
+        <section class="slide" id="slide-6" data-slide="5">
+          <div class="slide-header">
+            <div class="slide-title-row">
+              <div class="slide-title-wrap"><span class="slide-num-pill">SLIDE 06 · Q1</span><h2 class="slide-title">Five Slow-Moving Toys Tie Up Over 85% of ToyJoy's Extra Inventory Cash</h2></div>
+              <div class="card-actions"><button class="card-action-btn" id="btn-s6-view">View: Bar Ranking</button></div>
+            </div>
+            <p class="slide-headline">Excess inventory value at cost, adjustable weeks-of-cover threshold, and Turnover vs Cover quadrant.</p>
+          </div>
+          <div class="analysis-layout">
+            <div class="analysis-charts-col">
+              <div class="threshold-bar">
+                <strong><span data-jargon="woc">Weeks of Stock on Hand</span> Limit:</strong>
+                <input type="range" id="s6-threshold" min="4" max="16" step="1" value="8" />
+                <span class="badge-pill badge-violet" id="s6-thresh-val">8 weeks</span>
+                <span style="color:var(--text-muted);font-size:12px;">Stock above this limit is counted as extra cash tied up.</span>
+              </div>
+              <div class="card">
+                <div class="card-header"><h3 class="card-title"><span><span data-jargon="excess">Cash Tied Up in Extra Stock</span> by Toy / Category</span></h3><button class="card-action-btn btn-focus" data-chart="s6-excess">Focus</button></div>
+                <div class="chart-container chart-compact" id="s6-excess"></div>
+              </div>
+              <div class="card">
+                <div class="card-header"><h3 class="card-title"><span><span data-jargon="turnover">Stock Speed</span> (X) vs <span data-jargon="woc">Weeks of Cover</span> (Y)</span><span class="info-icon" data-info="Top-left = slow-selling toys with many weeks of stock sitting idle.">i</span></h3><button class="card-action-btn btn-focus" data-chart="s6-scatter">Focus</button></div>
+                <p class="chart-how">How to read this chart: Each dot is one toy. Further right = faster selling. Above the red line = too many weeks of stock in storage.</p>
+                <div class="chart-container chart-compact" id="s6-scatter"></div>
+              </div>
+            </div>
+            <aside class="story-panel" id="s6-story"></aside>
+          </div>
+        </section>
+
+        <!-- SLIDE 7: STOCKOUTS & LOST SALES RISK (Q2) -->
+        <section class="slide" id="slide-7" data-slide="6">
+          <div class="slide-header">
+            <div class="slide-title-row">
+              <div class="slide-title-wrap"><span class="slide-num-pill">SLIDE 07 · Q2</span><h2 class="slide-title">Fast-Selling Dolls and Action Figures Run Out Most Often, Costing Estimated Sales</h2></div>
+              <div class="card-actions"><button class="card-action-btn" id="btn-s7-group">Group by: Product</button></div>
+            </div>
+            <p class="slide-headline">Empty-shelf rate by toy &amp; channel, Month × Category stockout heatmap, and estimated missed sales proxy.</p>
+          </div>
+          <div class="analysis-layout">
+            <div class="analysis-charts-col">
+              <div class="grid-2-col">
+                <div class="card">
+                  <div class="card-header"><h3 class="card-title"><span><span data-jargon="stockout">Empty-Shelf Rate</span> Ranking</span></h3><button class="card-action-btn btn-focus" data-chart="s7-rate">Focus</button></div>
+                  <div class="chart-container chart-compact" id="s7-rate"></div>
+                </div>
+                <div class="card">
+                  <div class="card-header"><h3 class="card-title"><span>Estimated Missed Sales (Proxy)</span><span class="info-icon" data-info="Estimated using nearest non-stockout weeks of the same season. Actual unmet demand is not directly recorded.">i</span></h3><button class="card-action-btn btn-focus" data-chart="s7-missed">Focus</button></div>
+                  <p class="chart-how">How to read this chart: Estimate based on nearest in-stock weeks of the same season (proxy only, not recorded demand).</p>
+                  <div class="chart-container chart-compact" id="s7-missed"></div>
+                </div>
+              </div>
+              <div class="card">
+                <div class="card-header"><h3 class="card-title"><span>Month × Category Stockout Heatmap (% Empty Weeks)</span></h3><button class="card-action-btn btn-focus" data-chart="s7-heatmap">Focus</button></div>
+                <p class="chart-how">How to read this chart: Darker red cells show months and categories where shelves went empty most frequently.</p>
+                <div class="chart-container chart-compact" id="s7-heatmap"></div>
+              </div>
+            </div>
+            <aside class="story-panel" id="s7-story"></aside>
+          </div>
+        </section>
+
+        <!-- SLIDE 8: SEASONAL DEMAND PATTERNS (Q3) -->
+        <section class="slide" id="slide-8" data-slide="7">
+          <div class="slide-header">
+            <div class="slide-title-row">
+              <div class="slide-title-wrap"><span class="slide-num-pill">SLIDE 08 · Q3</span><h2 class="slide-title">Diwali &amp; Christmas Drive Massive Demand Spikes, Yet Stock Often Drops Mid-Festival</h2></div>
+              <span class="hint-chip">Click any Season cell to focus</span>
+            </div>
+            <p class="slide-headline">Seasonal demand index by category, units sold by season, and pre-peak stock vs sales timeline.</p>
+          </div>
+          <div class="analysis-layout">
+            <div class="analysis-charts-col">
+              <div class="grid-2-col">
+                <div class="card">
+                  <div class="card-header"><h3 class="card-title"><span>Seasonal Demand Index (vs Regular = 1.0×)</span></h3><button class="card-action-btn btn-focus" data-chart="s8-heatmap">Focus</button></div>
+                  <p class="chart-how">How to read this chart: Numbers above 1.0× show how much faster each category sells during festivals vs a regular week.</p>
+                  <div class="chart-container chart-compact" id="s8-heatmap"></div>
+                </div>
+                <div class="card">
+                  <div class="card-header"><h3 class="card-title"><span>Average Weekly Units Sold by Season</span></h3><button class="card-action-btn btn-focus" data-chart="s8-bars">Focus</button></div>
+                  <div class="chart-container chart-compact" id="s8-bars"></div>
+                </div>
+              </div>
+              <div class="card">
+                <div class="card-header"><h3 class="card-title"><span>Weekly Sales vs Stock Levels Across Festival Periods</span></h3><button class="card-action-btn btn-focus" data-chart="s8-timeline">Focus</button></div>
+                <p class="chart-how">How to read this chart: Shaded bands mark Diwali and Christmas peaks. Watch stock dip during peak sales instead of building up beforehand.</p>
+                <div class="chart-container chart-compact" id="s8-timeline"></div>
+              </div>
+            </div>
+            <aside class="story-panel" id="s8-story"></aside>
+          </div>
+        </section>
+
+        <!-- SLIDE 9: REORDER POINT & STOCK PLANNING SIMULATOR (Q5) -->
+        <section class="slide" id="slide-9" data-slide="8">
+          <div class="slide-header">
+            <div class="slide-title-row">
+              <div class="slide-title-wrap"><span class="slide-num-pill">SLIDE 09 · Q5</span><h2 class="slide-title">Smart Reorder Triggers Cut Stockouts Without Overfilling Store Shelves</h2></div>
+              <span class="badge-pill badge-amber">Indicative Planning Tool (Not a Forecast)</span>
+            </div>
+            <p class="slide-headline">Adjust delivery lead time, service target, and seasonal boost to test buffer stock and reorder timing.</p>
+          </div>
+          <div class="analysis-layout">
+            <div class="analysis-charts-col">
+              <div class="sim-controls-grid">
+                <div class="sim-ctrl"><label>Product</label><select id="sim-product"></select></div>
+                <div class="sim-ctrl"><label>Store / Channel</label><select id="sim-store"><option value="ALL">All 5 Channels (Network)</option><option value="ONL01">ONL01 (Online)</option><option value="ST01">ST01 (Retail)</option><option value="ST02">ST02 (Retail)</option><option value="ST03">ST03 (Retail)</option><option value="ST04">ST04 (Retail)</option></select></div>
+                <div class="sim-ctrl"><label><span>Lead Time</span><span id="sim-lt-lbl">2 wks</span></label><input type="range" id="sim-lt" min="1" max="6" step="1" value="2" /></div>
+                <div class="sim-ctrl"><label><span>Service Target</span><span id="sim-sl-lbl">95%</span></label><input type="range" id="sim-sl" min="90" max="99.5" step="0.5" value="95" /></div>
+                <div class="sim-ctrl"><label><span>Review Period</span><span id="sim-rp-lbl">2 wks</span></label><input type="range" id="sim-rp" min="1" max="4" step="1" value="2" /></div>
+                <div class="sim-ctrl"><label><span>Seasonal Boost</span><input type="checkbox" id="sim-seasonal" checked style="width:auto;" /></label><span style="font-size:11px;color:var(--text-muted);">Applies product's festival uplift</span></div>
+              </div>
+              <div class="sim-metrics-grid" id="sim-metrics"></div>
+              <div class="card">
+                <div class="card-header"><h3 class="card-title"><span>Simulated 16-Week Stock Curve vs Reorder Trigger</span></h3><button class="card-action-btn btn-focus" data-chart="s9-sim-chart">Focus</button></div>
+                <p class="chart-how">How to read this chart: Line shows projected stock on hand; green dashed line is when to reorder; red dashed line is buffer stock. Indicative only; assumes stable lead times &amp; normal demand spread.</p>
+                <div class="chart-container chart-compact" id="s9-sim-chart"></div>
+              </div>
+            </div>
+            <aside class="story-panel" id="s9-story"></aside>
+          </div>
+        </section>
+
+        <!-- SLIDE 10: INVENTORY ADJUSTMENT PLAYBOOK (Q4) -->
+        <section class="slide" id="slide-10" data-slide="9">
+          <div class="slide-header">
+            <div class="slide-title-row">
+              <div class="slide-title-wrap"><span class="slide-num-pill">SLIDE 10 · Q4</span><h2 class="slide-title">Three Targeted Playbooks: Pause &amp; Clear Slow Toys, Pre-Build Stars, Rebalance Stores</h2></div>
+              <span class="hint-chip">What to change by product group</span>
+            </div>
+            <p class="slide-headline">Actionable rules by product health group, expected cash/sales impact, and how we measure success.</p>
+          </div>
+          <div class="analysis-layout">
+            <div class="analysis-charts-col">
+              <div class="playbook-grid" id="s10-playbooks"></div>
+              <div class="card">
+                <div class="card-header"><h3 class="card-title"><span>Current Stock Value vs Sales Velocity by Health Group</span></h3><button class="card-action-btn btn-focus" data-chart="s10-impact">Focus</button></div>
+                <p class="chart-how">How to read this chart: Compares how much cash sits in each health group vs its share of total units sold.</p>
+                <div class="chart-container chart-compact" id="s10-impact"></div>
+              </div>
+            </div>
+            <aside class="story-panel" id="s10-story"></aside>
+          </div>
+        </section>
+
+        <!-- SLIDE 11: IMPLEMENTATION ROADMAP -->
+        <section class="slide" id="slide-11" data-slide="10">
+          <div class="slide-header">
+            <div class="slide-title-row">
+              <div class="slide-title-wrap"><span class="slide-num-pill">SLIDE 11</span><h2 class="slide-title">Implementation Roadmap: Free Cash in 30 Days, Build Seasonal Automation in 3–6 Months</h2></div>
+            </div>
+            <p class="slide-headline">Phased rollout separating immediate Monday morning wins from structural supply-chain upgrades.</p>
+          </div>
+          <div class="roadmap-grid">
+            <div class="card" style="border-top:4px solid var(--color-positive);">
+              <div class="card-header"><h3 class="card-title"><span>Quick Wins (0–30 Days)</span></h3><span class="badge-pill badge-green">Immediate Impact</span></div>
+              <ul class="clean-list" style="gap:10px;">
+                <li><strong>Pause Reorders &amp; Run 15–25% Markdowns on Top 5 Overstocked Toys:</strong> Target Space Rangers Figure, Dollhouse Playset, Collector Edition Figure, Mystery Escape Puzzle, and Cooperative Adventure Game.<br><span style="color:var(--text-muted);font-size:12px;">Owner: Merchandising &amp; Store Ops · Frees ~₹20–30L cash</span></li>
+                <li><strong>Priority Restock for Top 5 Stockout Toys:</strong> Raise weekly replenishment for Princess Doll Set, Superhero Mega Pack, Classic Ludo &amp; Snakes Set, Fashion Doll Deluxe, and Dino Warrior Set.<br><span style="color:var(--text-muted);font-size:12px;">Owner: Supply Planning · Cuts empty-shelf weeks toward &lt;5%</span></li>
+                <li><strong>Inter-Store &amp; Online Rebalancing:</strong> Transfer excess retail units of mid-tier toys from ST03/ST04 to ONL01 and ST01 where sell-through is fastest.<br><span style="color:var(--text-muted);font-size:12px;">Owner: Regional Ops · Faster cash recovery without discounts</span></li>
+              </ul>
+            </div>
+            <div class="card" style="border-top:4px solid var(--color-accent);">
+              <div class="card-header"><h3 class="card-title"><span>Long-Term Strategies (3–6 Months)</span></h3><span class="badge-pill badge-violet">Structural Fix</span></div>
+              <ul class="clean-list" style="gap:10px;">
+                <li><strong>Dynamic Seasonal Reorder Triggers:</strong> Automatically switch to festival reorder levels 3–4 weeks before Diwali, Christmas, and Summer Holidays.<br><span style="color:var(--text-muted);font-size:12px;">Owner: Inventory Planning · Prevents mid-festival stockouts</span></li>
+                <li><strong>Supplier Lead-Time Agreements:</strong> Lock 1–2 week rapid replenishment SLAs for top 10 revenue drivers and smaller batch minimums for slow movers.<br><span style="color:var(--text-muted);font-size:12px;">Owner: Procurement · Cuts required buffer stock by 20–30%</span></li>
+                <li><strong>Warehouse Capacity Allocation Caps:</strong> Enforce 8-week stock caps per store so slow-moving bulky items cannot crowd out peak-season winners.<br><span style="color:var(--text-muted);font-size:12px;">Owner: Warehouse &amp; Finance · Keeps storage under 95th-pct ceiling</span></li>
+              </ul>
+            </div>
+          </div>
+        </section>
+
+        <!-- SLIDE 12: FINAL RECOMMENDATIONS AND ASSUMPTIONS -->
+        <section class="slide" id="slide-12" data-slide="11">
+          <div class="slide-header">
+            <div class="slide-title-row">
+              <div class="slide-title-wrap"><span class="slide-num-pill">SLIDE 12</span><h2 class="slide-title">Prioritized Action Plan &amp; Key Assumptions Behind Every Recommendation</h2></div>
+            </div>
+            <p class="slide-headline">Top 5 actions linked to their underlying assumptions, plus remaining data gaps.</p>
+          </div>
+          <div class="closing-layout">
+            <div class="card">
+              <div class="card-header"><h3 class="card-title"><span>Prioritized Action Table</span></h3></div>
+              <div class="table-wrap" style="max-height:360px;">
+                <table class="bi-table">
+                  <thead><tr><th>Action</th><th>Evidence</th><th>Expected Impact</th><th>Risk / Trade-off</th><th>Metric &amp; Timeline</th><th>Relies On</th></tr></thead>
+                  <tbody>
+                    <tr><td><strong>1. Pause &amp; clear top 5 overstocked toys</strong></td><td>~₹37.2L tied up (&gt;8w cover)</td><td>₹20–30L cash freed</td><td>Short-term margin dip from 15–25% markdown</td><td>Weeks of cover &lt;8; 0–30 days</td><td>A1, A4, A8</td></tr>
+                    <tr><td><strong>2. Priority restock top 5 stockout toys</strong></td><td>142–184 empty wks each</td><td>+₹25–45L sales saved/yr</td><td>Slightly higher holding cost</td><td>Stockout rate &lt;5%; 0–30 days</td><td>A1, A2, A6, A7</td></tr>
+                    <tr><td><strong>3. Pre-build festive stock 3–4w early</strong></td><td>Diwali/Xmas spikes 2×–3×</td><td>+10–15% peak capture</td><td>Needs space via Action 1 first</td><td>Peak stockouts; Before Diwali</td><td>A5, A7, A9</td></tr>
+                    <tr><td><strong>4. Rebalance ST03/ST04 → ONL01</strong></td><td>ONL01 drives highest turnover</td><td>10–15% faster sell-through</td><td>Transfer freight cost</td><td>Channel cover balance; 30–60 days</td><td>A2, A5, A8</td></tr>
+                    <tr><td><strong>5. Set 8-wk cap &amp; dynamic reorder rules</strong></td><td>Prevents post-holiday pileup</td><td>Sustained 25%+ higher turn</td><td>Requires weekly planner cadence</td><td>Turnover &amp; cash cycle; 3–6 mo</td><td>A3, A4, A7, A10</td></tr>
                   </tbody>
                 </table>
               </div>
+              <div class="chart-insight" style="margin-top:auto;"><strong>What we still don't know:</strong> Exact supplier delivery lead times per vendor, physical warehouse square footage, and true unfulfilled customer demand during out-of-stock weeks. <strong>Takeaway:</strong> Free cash from slow toys first, then reinvest that space into keeping festival winners in stock.</div>
             </div>
-          </div>
-        </section>
-
-        <!-- ===================================================================
-             SLIDE 8: Seasonality & Demand Surges
-             =================================================================== -->
-        <section class="slide" id="slide-8" data-slide-index="7">
-          <div class="slide-header">
-            <div class="slide-title-row">
-              <div class="slide-title-wrap">
-                <span class="slide-icon-chip">
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path><path d="M13.73 21a2 2 0 0 1-3.46 0"></path></svg>
-                </span>
-                <h1 class="slide-title">Seasonal Multipliers, Festival Peaks & Pre-Build Lead Time</h1>
-              </div>
-              <span class="slide-tag">Demand Dynamics</span>
-            </div>
-            <p class="slide-takeaway">Diwali and Christmas Elevate Weekly Demand by +71% Over Baseline, Requiring a 3-Week Staggered Inflow Strategy</p>
-          </div>
-
-          <div class="slide-body">
-            <div class="grid-2-col">
-              <!-- Seasonal Index Heatmap (Category x Season) -->
-              <div class="card">
-                <div class="card-header">
-                  <h3 class="card-title">Seasonal Demand Multiplier Index (vs Regular Baseline 1.00x)</h3>
-                  <button class="card-action-btn btn-focus-chart" data-chart="s8-chart-seasonal-heat">Focus</button>
-                </div>
-                <div class="chart-container" id="s8-chart-seasonal-heat"></div>
-                <div class="chart-insight" id="s8-insight-heat">
-                  <span><strong>Board Games during Diwali (1.70x)</strong> and <strong>Dolls during Christmas (1.71x)</strong> register the strongest surges.</span>
-                </div>
-              </div>
-
-              <!-- Average Weekly Units Sold by Season Grouped Bar -->
-              <div class="card">
-                <div class="card-header">
-                  <h3 class="card-title">Average Weekly Sales per Product by Season (Units)</h3>
-                  <button class="card-action-btn btn-focus-chart" data-chart="s8-chart-season-bars">Focus</button>
-                </div>
-                <div class="chart-container" id="s8-chart-season-bars"></div>
-                <div class="chart-insight" id="s8-insight-bars">
-                  <span>Summer Holidays deliver a steady +46% lift in Puzzles and Board Games, offering counter-seasonal balancing against festival dips.</span>
-                </div>
-              </div>
-            </div>
-
-            <!-- Time Series with Season Bands Shaded -->
             <div class="card">
-              <div class="card-header">
-                <h3 class="card-title">3-Year Weekly Demand Line with Shaded Seasonal Windows & Stock Depletion Dynamics</h3>
-                <button class="card-action-btn btn-focus-chart" data-chart="s8-chart-timeline">Focus</button>
-              </div>
-              <div class="chart-container" style="height: 190px;" id="s8-chart-timeline"></div>
-              <div class="chart-insight" id="s8-insight-timeline">
-                <span>Shaded festival windows highlight sharp stock plunges followed by bullwhip inventory restocking 2 weeks too late in January.</span>
-              </div>
-            </div>
-          </div>
-        </section>
-
-        <!-- ===================================================================
-             SLIDE 9: Reorder Point & Inventory Planning Simulator
-             =================================================================== -->
-        <section class="slide" id="slide-9" data-slide-index="8">
-          <div class="slide-header">
-            <div class="slide-title-row">
-              <div class="slide-title-wrap">
-                <span class="slide-icon-chip">
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20V10"></path><path d="M18 20V4"></path><path d="M6 20v-4"></path></svg>
-                </span>
-                <h1 class="slide-title">Interactive Reorder Point & Safety Stock Simulator</h1>
-              </div>
-              <span class="slide-tag">Simulation Sandbox</span>
-            </div>
-            <p class="slide-takeaway">Dynamic Statistical Modeling of Safety Stock, Service Levels, and Seasonal Reorder Points (ROPs)</p>
-          </div>
-
-          <div class="slide-body">
-            <div class="grid-1-2-col">
-              <!-- Left: Simulator Inputs & Control Panel -->
-              <div class="simulator-box">
-                <div style="border-bottom: 1px solid var(--border-subtle); padding-bottom: 8px;">
-                  <h3 style="font-size: 13px; font-weight: 700; text-transform: uppercase; color: var(--cat-action-figures);">Simulation Inputs</h3>
-                  <span style="font-size: 11px; color: var(--text-dim);">Calibrate replenishment policy parameters</span>
-                </div>
-
-                <!-- Select Product -->
-                <div class="sim-control-row">
-                  <div class="sim-control-header">
-                    <span>Target SKU</span>
-                  </div>
-                  <select id="sim-product-select" class="slicer-input">
-                    <!-- Populated in JS -->
-                  </select>
-                </div>
-
-                <!-- Select Season Context -->
-                <div class="sim-control-row">
-                  <div class="sim-control-header">
-                    <span>Season Context</span>
-                  </div>
-                  <select id="sim-season-select" class="slicer-input">
-                    <option value="Regular">Regular (1.00x)</option>
-                    <option value="Diwali Season">Diwali Season (~1.53x)</option>
-                    <option value="Christmas & New Year">Christmas & New Year (~1.55x)</option>
-                    <option value="Summer Holidays">Summer Holidays (~1.35x)</option>
-                    <option value="Children's Day">Children's Day (~1.27x)</option>
-                    <option value="Raksha Bandhan">Raksha Bandhan (~1.16x)</option>
-                    <option value="School Reopening">School Reopening (~0.71x)</option>
-                  </select>
-                </div>
-
-                <!-- Lead Time Slider -->
-                <div class="sim-control-row">
-                  <div class="sim-control-header">
-                    <span>Supplier Lead Time</span>
-                    <span id="sim-leadtime-val" style="color: var(--cat-action-figures);">3 Wks</span>
-                  </div>
-                  <input type="range" id="sim-leadtime-slider" class="sim-slider" min="1" max="8" step="1" value="3">
-                </div>
-
-                <!-- Target Service Level Slider -->
-                <div class="sim-control-row">
-                  <div class="sim-control-header">
-                    <span>Target Service Level</span>
-                    <span id="sim-service-val" style="color: var(--status-healthy);">95.0% (Z=1.65)</span>
-                  </div>
-                  <input type="range" id="sim-service-slider" class="sim-slider" min="90" max="99" step="1" value="95">
-                </div>
-
-                <!-- Review Period Slider -->
-                <div class="sim-control-row">
-                  <div class="sim-control-header">
-                    <span>Review Frequency</span>
-                    <span id="sim-review-val">1 Wk</span>
-                  </div>
-                  <input type="range" id="sim-review-slider" class="sim-slider" min="1" max="4" step="1" value="1">
-                </div>
-
-                <!-- Seasonal Uplift Toggle -->
-                <div style="display: flex; align-items: center; justify-content: space-between; padding: 6px 0;">
-                  <span style="font-size: 11.5px; font-weight: 600;">Apply Seasonal Multiplier:</span>
-                  <input type="checkbox" id="sim-seasonal-toggle" checked style="width: 16px; height: 16px; accent-color: var(--cat-action-figures);">
-                </div>
-              </div>
-
-              <!-- Right: Computed Policy & What-If Comparison -->
-              <div style="display: flex; flex-direction: column; gap: 10px;">
-                <!-- Computed Results Cards Strip -->
-                <div class="grid-4-col">
-                  <div class="card" style="border-left: 3px solid #3B82F6;">
-                    <span class="kpi-label">Weekly Demand &plusmn; &sigma;</span>
-                    <span class="kpi-value" style="font-size: 20px;" id="sim-res-demand">12.5 &plusmn; 4.2</span>
-                    <span class="kpi-sub">Observed Mean &plusmn; StdDev</span>
-                  </div>
-
-                  <div class="card" style="border-left: 3px solid #10B981;">
-                    <span class="kpi-label">Safety Stock</span>
-                    <span class="kpi-value" style="font-size: 20px;" id="sim-res-ss">12 Units</span>
-                    <span class="kpi-sub">Z &times; &sigma; &times; &radic;L</span>
-                  </div>
-
-                  <div class="card" style="border-left: 3px solid var(--cat-action-figures);">
-                    <span class="kpi-label">Reorder Point (ROP)</span>
-                    <span class="kpi-value" style="font-size: 20px;" id="sim-res-rop">50 Units</span>
-                    <span class="kpi-sub">Demand during Lead Time + SS</span>
-                  </div>
-
-                  <div class="card" style="border-left: 3px solid #F59E0B;">
-                    <span class="kpi-label">Capital Delta</span>
-                    <span class="kpi-value" style="font-size: 20px;" id="sim-res-cash">-₹1.45 L</span>
-                    <span class="kpi-sub">Released Working Capital</span>
-                  </div>
-                </div>
-
-                <!-- Simulation Comparison Chart -->
-                <div class="card" style="flex: 1;">
-                  <div class="card-header">
-                    <h3 class="card-title">Replenishment Policy Simulation vs Historical Observed Stock</h3>
-                    <button class="card-action-btn btn-focus-chart" data-chart="s9-chart-simulation">Focus</button>
-                  </div>
-                  <div class="chart-container" style="height: 210px;" id="s9-chart-simulation"></div>
-                  <div class="chart-insight" id="s9-insight-sim">
-                    <span>Proposed policy prevents stockouts while maintaining average inventory <strong>28% leaner</strong> than historical ad-hoc ordering.</span>
-                  </div>
-                </div>
+              <div class="card-header"><h3 class="card-title"><span>Assumptions Behind These Actions (A1–A10)</span></h3></div>
+              <div class="table-wrap" style="max-height:430px;">
+                <ol style="padding-left:18px;font-size:12px;line-height:1.45;display:flex;flex-direction:column;gap:5px;color:var(--text-muted);">
+                  <li><strong>A1 · 3-Year Weekly Snapshots:</strong> End-of-week stock and weekly sales represent intra-week movement.</li>
+                  <li><strong>A2 · Missing Stock Interpolation:</strong> 753 blank stock rows are estimated linearly between adjacent weeks (toggleable).</li>
+                  <li><strong>A3 · Category Standardization:</strong> 1,318 inconsistent labels mapped cleanly to 4 standard categories by ProductID.</li>
+                  <li><strong>A4 · Overstock Threshold:</strong> Stock above 8 weeks of trailing 13-week average sales is treated as excess (adjustable on Slide 6).</li>
+                  <li><strong>A5 · Warehouse Capacity Proxy:</strong> Modeled at the 95th percentile of weekly stock units per store.</li>
+                  <li><strong>A6 · Missed Sales Proxy:</strong> Unrecorded lost demand during stockouts is estimated from nearest in-stock weeks of the same season.</li>
+                  <li><strong>A7 · Simulator Spread &amp; Lead Times:</strong> Reorder simulator assumes stable lead times and normal weekly demand spread.</li>
+                  <li><strong>A8 · Cost &amp; Markdowns:</strong> Inventory valued at UnitCost; clearance estimates assume 15–25% markdowns clear slow stock.</li>
+                  <li><strong>A9 · Correlation vs Causation:</strong> Historical seasonal peaks guide planning but do not guarantee identical future surges.</li>
+                  <li><strong>A10 · Sample Dataset Scope:</strong> Findings reflect the provided ToyJoy dataset (24 products, 5 channels, 157 weeks).</li>
+                </ol>
               </div>
             </div>
           </div>
         </section>
-
-        <!-- ===================================================================
-             SLIDE 10: Recommendations & Execution Roadmap
-             =================================================================== -->
-        <section class="slide" id="slide-10" data-slide-index="9">
-          <div class="slide-header">
-            <div class="slide-title-row">
-              <div class="slide-title-wrap">
-                <span class="slide-icon-chip">
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 9V5a3 3 0 0 0-3-3l-4 9v11h11.28a2 2 0 0 0 2-1.7l1.38-9a2 2 0 0 0-2-2.3zM7 22H4a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2h3"></path></svg>
-                </span>
-                <h1 class="slide-title">Strategic Action Plan, Working Capital Release & Roadmap</h1>
-              </div>
-              <span class="slide-tag">Executive Roadmap</span>
-            </div>
-            <p class="slide-takeaway">Actionable 3-Phase Strategy to Unlock ₹28.5L in Working Capital and Reduce Stockouts by 60%</p>
-          </div>
-
-          <div class="slide-body">
-            <div class="grid-3-col">
-              <!-- Pillar 1: Quick Wins -->
-              <div class="card" style="border-top: 3px solid #10B981;">
-                <div class="card-header">
-                  <h3 class="card-title" style="color: #10B981;">Phase 1: Immediate Wins (Days 1–30)</h3>
-                </div>
-                <div style="font-size: calc(var(--fs-body) * var(--zoom-multiplier)); display: flex; flex-direction: column; gap: 8px; line-height: 1.45;">
-                  <p><strong>1. Targeted Clearance & Markdowns:</strong> Institute a 15–25% bundle promotion on the 5 chronically overstocked SKUs (Dollhouse Playset, Collector Figure) to liquidate ₹18.4L in aging stock.</p>
-                  <p><strong>2. Inter-Store Cross-Balancing:</strong> Transfer excess Action Figures from ST04 (low velocity) to ST01 and Online channel ahead of weekend demand peaks.</p>
-                  <p><strong>3. Freeze Reorders on Slow Movers:</strong> Enforce zero purchase orders on SKUs with Weeks of Cover exceeding 14 weeks.</p>
-                </div>
-              </div>
-
-              <!-- Pillar 2: Mid-Term -->
-              <div class="card" style="border-top: 3px solid var(--cat-action-figures);">
-                <div class="card-header">
-                  <h3 class="card-title" style="color: var(--cat-action-figures);">Phase 2: ROP Systems (Months 2–4)</h3>
-                </div>
-                <div style="font-size: calc(var(--fs-body) * var(--zoom-multiplier)); display: flex; flex-direction: column; gap: 8px; line-height: 1.45;">
-                  <p><strong>1. Automated Seasonal ROPs:</strong> Deploy statistical Safety Stock & ROP equations into ERP, integrating a 3-week lead-time seasonal multiplier.</p>
-                  <p><strong>2. Supplier SLA Renegotiation:</strong> Negotiate lead times down from 4 weeks to 2 weeks for top 6 Class-A hero SKUs with contracted local buffer stock.</p>
-                  <p><strong>3. Staggered Festive Inflow:</strong> Schedule Diwali stock inflow in 3 tranches (30%, 40%, 30%) instead of a single massive September drop.</p>
-                </div>
-              </div>
-
-              <!-- Pillar 3: Long-Term -->
-              <div class="card" style="border-top: 3px solid #3B82F6;">
-                <div class="card-header">
-                  <h3 class="card-title" style="color: #3B82F6;">Phase 3: Omnichannel Scale (Months 5–12)</h3>
-                </div>
-                <div style="font-size: calc(var(--fs-body) * var(--zoom-multiplier)); display: flex; flex-direction: column; gap: 8px; line-height: 1.45;">
-                  <p><strong>1. Unified Inventory Visibility:</strong> Enable real-time ship-from-store fulfillments for Online orders using idle retail shelf stock.</p>
-                  <p><strong>2. Dynamic Markdown Automation:</strong> Program automated markdown triggers whenever any product exceeds 10 weeks of cover post-season.</p>
-                  <p><strong>3. Vendor-Managed Inventory (VMI):</strong> Transition high-volume board games and puzzles to consigned supplier replenishment.</p>
-                </div>
-              </div>
-            </div>
-
-            <!-- Expected Financial Impact Summary -->
-            <div class="card">
-              <div class="card-header">
-                <h3 class="card-title">Quantified Supply Chain ROI & Key Governance Milestones</h3>
-              </div>
-              <div class="grid-4-col">
-                <div style="padding: 6px 10px; background: var(--bg-card-subtle); border-radius: 6px;">
-                  <span class="kpi-label">Capital Released</span>
-                  <div style="font-size: 20px; font-weight: 800; color: #10B981;">₹28.50 Lakh</div>
-                  <span class="kpi-sub">Via overstock reduction</span>
-                </div>
-                <div style="padding: 6px 10px; background: var(--bg-card-subtle); border-radius: 6px;">
-                  <span class="kpi-label">Stockout Reduction</span>
-                  <div style="font-size: 20px; font-weight: 800; color: #3B82F6;">-60.0%</div>
-                  <span class="kpi-sub">Target &lt;3.5% out-of-stock</span>
-                </div>
-                <div style="padding: 6px 10px; background: var(--bg-card-subtle); border-radius: 6px;">
-                  <span class="kpi-label">Revenue Recovered</span>
-                  <div style="font-size: 20px; font-weight: 800; color: #10B981;">+₹85.2 Lakh</div>
-                  <span class="kpi-sub">Recaptured unfulfilled demand</span>
-                </div>
-                <div style="padding: 6px 10px; background: var(--bg-card-subtle); border-radius: 6px;">
-                  <span class="kpi-label">Annualized Turnover</span>
-                  <div style="font-size: 20px; font-weight: 800; color: var(--cat-action-figures);">12.4x / Yr</div>
-                  <span class="kpi-sub">Up from 9.56x baseline (+30%)</span>
-                </div>
-              </div>
-            </div>
-          </div>
-        </section>
-
-        <!-- ===================================================================
-             SLIDE 11 (Appendix A1): Methodology & Formulations
-             =================================================================== -->
-        <section class="slide" id="slide-11" data-slide-index="10">
-          <div class="slide-header">
-            <div class="slide-title-row">
-              <div class="slide-title-wrap">
-                <span class="slide-icon-chip">
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path></svg>
-                </span>
-                <h1 class="slide-title">Appendix A1: Methodology, Formulas & Statistical Rigor</h1>
-              </div>
-              <span class="slide-tag">Appendix A1</span>
-            </div>
-            <p class="slide-takeaway">Formal Mathematical Derivations of Inventory Turnover, Safety Stock, Lost Sales Proxies, and EOQ Formulations</p>
-          </div>
-
-          <div class="slide-body">
-            <div class="grid-2-col">
-              <div class="card">
-                <div class="card-header">
-                  <h3 class="card-title">Inventory Health & Flow Metric Derivations</h3>
-                </div>
-                <div class="formula-card"><strong>1. Inventory Turnover Rate:</strong>
-Turnover = Total Units Sold (Period) / Average Weekly Total Inventory
-Annualized Turnover = Turnover / (Period Weeks / 52.14)
-
-<strong>2. Stockout Rate (%):</strong>
-Stockout Rate = (Count of Store-Weeks where UnitsInStock = 0) / Total Store-Weeks × 100
-
-<strong>3. Weeks of Cover (WOC):</strong>
-WOC_t = UnitsInStock_t / [ (1/13) × ∑_{k=0}^{12} UnitsSold_{t-k} ]
-Guard condition: If trailing 13-week sales = 0, WOC is capped at 52 weeks.
-
-<strong>4. Excess Inventory Value:</strong>
-Excess_Units = max(0, UnitsInStock - Threshold × AvgWeeklySales_13)
-Excess_Value = Excess_Units × UnitCost</div>
-              </div>
-
-              <div class="card">
-                <div class="card-header">
-                  <h3 class="card-title">Stochastic Replenishment & Proxy Estimations</h3>
-                </div>
-                <div class="formula-card"><strong>5. Safety Stock & Reorder Point:</strong>
-Safety Stock (SS) = Z_{service} × σ_{demand} × √(Lead Time)
-Reorder Point (ROP) = (μ_{demand} × Lead Time) + SS
-Seasonal ROP = ROP × Seasonal_Index_{season}
-
-<strong>6. Estimated Lost Sales Revenue Proxy:</strong>
-For weeks where UnitsInStock = 0:
-Lost_Units ≈ E[UnitsSold | Product, Store, Season, Stock &gt; 0]
-Lost_Revenue = Lost_Units × UnitPrice
-
-<strong>7. Warehouse Capacity Proxy:</strong>
-Capacity_Proxy = P_{95}(Weekly Total Stock Units Across Store Series)
-Calculated empirically at 7,850 units per node.</div>
-              </div>
-            </div>
-          </div>
-        </section>
-
-        <!-- ===================================================================
-             SLIDE 12 (Appendix A2): Full Master Product Database
-             =================================================================== -->
-        <section class="slide" id="slide-12" data-slide-index="11">
-          <div class="slide-header">
-            <div class="slide-title-row">
-              <div class="slide-title-wrap">
-                <span class="slide-icon-chip">
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="8" y1="6" x2="21" y2="6"></line><line x1="8" y1="12" x2="21" y2="12"></line><line x1="8" y1="18" x2="21" y2="18"></line><line x1="3" y1="6" x2="3.01" y2="6"></line><line x1="3" y1="12" x2="3.01" y2="12"></line><line x1="3" y1="18" x2="3.01" y2="18"></line></svg>
-                </span>
-                <h1 class="slide-title">Appendix A2: Full 24-SKU Master Performance Database</h1>
-              </div>
-              <span class="slide-tag">Master Data</span>
-            </div>
-            <p class="slide-takeaway">Comprehensive Product Catalogue with Multi-Column Sorting, Search, and CSV Export</p>
-          </div>
-
-          <div class="slide-body">
-            <div class="card" style="flex: 1;">
-              <div class="card-header">
-                <div style="display: flex; align-items: center; gap: 10px;">
-                  <h3 class="card-title">All 24 Product SKUs</h3>
-                  <input type="text" id="master-table-search" class="slicer-input" placeholder="Search SKU name, ID, or Category..." style="width: 260px;">
-                </div>
-                <button class="header-btn" id="btn-export-csv" style="color: var(--text-main); border-color: var(--border-medium); background: var(--bg-card-subtle);">
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
-                  <span>Export CSV</span>
-                </button>
-              </div>
-
-              <div class="table-wrapper" style="max-height: 460px;">
-                <table class="data-table" id="master-sku-table">
-                  <thead>
-                    <tr>
-                      <th data-sort="id">ID ⇕</th>
-                      <th data-sort="name">Product Name ⇕</th>
-                      <th data-sort="cat">Category ⇕</th>
-                      <th data-sort="cost">Cost (₹) ⇕</th>
-                      <th data-sort="price">Price (₹) ⇕</th>
-                      <th data-sort="margin">Margin % ⇕</th>
-                      <th data-sort="units">Units Sold ⇕</th>
-                      <th data-sort="rev">Revenue (₹) ⇕</th>
-                      <th data-sort="turnover">Turnover ⇕</th>
-                      <th data-sort="stockout">Stockout % ⇕</th>
-                      <th data-sort="woc">WOC ⇕</th>
-                      <th data-sort="status">Health Class ⇕</th>
-                    </tr>
-                  </thead>
-                  <tbody id="master-sku-tbody">
-                    <!-- Dynamic rendering -->
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          </div>
-        </section>
-
-        <!-- ===================================================================
-             SLIDE 13 (Appendix A3): Category x Season Matrix
-             =================================================================== -->
-        <section class="slide" id="slide-13" data-slide-index="12">
-          <div class="slide-header">
-            <div class="slide-title-row">
-              <div class="slide-title-wrap">
-                <span class="slide-icon-chip">
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect><line x1="3" y1="9" x2="21" y2="9"></line><line x1="3" y1="15" x2="21" y2="15"></line><line x1="9" y1="3" x2="9" y2="21"></line><line x1="15" y1="3" x2="15" y2="21"></line></svg>
-                </span>
-                <h1 class="slide-title">Appendix A3: Category &times; Season Performance Cross-Tab</h1>
-              </div>
-              <span class="slide-tag">Seasonal Matrix</span>
-            </div>
-            <p class="slide-takeaway">Detailed Cross-Tabulation of Average Weekly Demand, Seasonal Multiplier, and Stockout Frequency</p>
-          </div>
-
-          <div class="slide-body">
-            <div class="card" style="flex: 1;">
-              <div class="card-header">
-                <h3 class="card-title">Category × Season Multi-Dimensional Cross-Tabulation</h3>
-              </div>
-              <div class="table-wrapper" style="max-height: 480px;">
-                <table class="data-table" id="crosstab-matrix-table">
-                  <thead>
-                    <tr>
-                      <th>Category</th>
-                      <th>Season Window</th>
-                      <th>Total Rows</th>
-                      <th>Units Sold</th>
-                      <th>Avg Wkly Sales</th>
-                      <th>Seasonal Index</th>
-                      <th>Avg Wkly Stock</th>
-                      <th>Stockout Rate (%)</th>
-                      <th>Demand Index Bar</th>
-                    </tr>
-                  </thead>
-                  <tbody id="crosstab-matrix-tbody">
-                    <!-- Populated in JS -->
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          </div>
-        </section>
-
       </main>
     </div>
 
-    <!-- Executive Footer Navigation Bar -->
     <footer id="app-footer">
-      <div style="display: flex; align-items: center; gap: 14px;">
-        <span id="footer-data-info">Dataset: toyjoy_inventory.csv · 3-Yr Horizon</span>
-        <span>•</span>
-        <span id="footer-slide-counter">Slide 1 of 13</span>
-      </div>
-
-      <!-- Slide Dots & Controls -->
       <div class="footer-nav">
-        <button class="footer-nav-btn" id="btn-prev-slide" title="Previous Slide (← / PageUp)">
-          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="15 18 9 12 15 6"></polyline></svg>
-          <span>Prev</span>
-        </button>
-
-        <div class="slide-dots" id="footer-slide-dots">
-          <!-- 13 dots generated in JS -->
-        </div>
-
-        <button class="footer-nav-btn" id="btn-next-slide" title="Next Slide (→ / PageDown / Space)">
-          <span>Next</span>
-          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 18 15 12 9 6"></polyline></svg>
-        </button>
+        <button class="nav-btn" id="btn-prev-slide">Prev</button>
+        <span class="slide-counter" id="slide-counter">Slide 1 / 12</span>
+        <button class="nav-btn" id="btn-next-slide">Next</button>
       </div>
-
-      <div style="font-size: 11px; opacity: 0.85;">
-        <span>Hotkeys: <strong>← →</strong> Navigate · <strong>M</strong> Meeting · <strong>N</strong> Notes · <strong>G</strong> Grid · <strong>D</strong> Diag · <strong>F</strong> Fullscreen</span>
-      </div>
+      <div class="slide-dots" id="slide-dots"></div>
+      <div class="kbd-hint">Keys: Arrows · 1–9 · M Meet · F Full · G Grid · N Notes · D Diag · ? Help</div>
     </footer>
   </div>
 
-  <!-- ===================================================================
-       MODALS & DRAWERS
-       =================================================================== -->
-  
-  <!-- Slide Overview Grid Modal (G key) -->
-  <div class="modal-overlay" id="modal-overview-grid">
-    <div class="modal-dialog" style="max-width: 1000px;">
-      <div class="modal-header">
-        <h3 class="modal-title">Slide Overview & Rapid Jump Grid</h3>
-        <button class="header-btn" id="btn-close-overview" style="color: var(--text-main); border: none;">✕</button>
-      </div>
+  <!-- Drop Zone Fallback -->
+  <div class="modal-overlay" id="drop-zone">
+    <div class="modal-card" style="max-width:520px;text-align:center;">
+      <div class="modal-header"><h3 class="card-title"><span>Load ToyJoy Inventory Data</span></h3></div>
       <div class="modal-body">
-        <div class="overview-grid" id="overview-grid-container">
-          <!-- Populated in JS -->
-        </div>
+        <p style="font-size:13.5px;color:var(--text-muted);">Could not auto-load <code>toyjoy_inventory.csv</code> or <code>data.js</code>. Drag &amp; drop your CSV file below or browse to select it.</p>
+        <input type="file" id="csv-file-input" accept=".csv" style="margin:12px auto;" />
       </div>
     </div>
   </div>
-
-  <!-- Speaker Notes Drawer (N key) -->
-  <aside id="speaker-notes-drawer">
-    <div class="notes-header">
-      <div style="display: flex; align-items: center; gap: 6px; font-weight: 700; font-size: 13px;">
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline></svg>
-        <span>Speaker Talking Points</span>
-      </div>
-      <button class="header-btn" id="btn-close-notes" style="color: var(--text-main); border: none;">✕</button>
-    </div>
-    <div class="notes-body" id="notes-content-container">
-      <!-- Dynamic notes per slide -->
-    </div>
-  </aside>
-
-  <!-- Diagnostics Drawer (D key) -->
-  <aside id="diagnostics-drawer">
-    <div class="diag-header">
-      <div style="display: flex; align-items: center; gap: 8px;">
-        <span style="color: #10B981; font-weight: bold;">● DIAGNOSTICS & SYSTEM TELEMETRY</span>
-        <span style="color: #94A3B8;">(Press D to Close)</span>
-      </div>
-      <button class="header-btn" id="btn-close-diagnostics" style="color: #FFFFFF; border: none;">✕</button>
-    </div>
-    <div class="diag-body" id="diagnostics-log-container">
-      <!-- Live telemetry log in JS -->
-    </div>
-  </aside>
 
   <!-- Focus Chart Modal -->
-  <div class="modal-overlay" id="focus-chart-modal">
-    <div class="modal-dialog">
-      <div class="modal-header">
-        <h3 class="modal-title" id="focus-chart-title">Expanded Focus Visualizer</h3>
-        <button class="header-btn" id="btn-close-focus" style="color: var(--text-main); border: none;">✕ Close (Esc)</button>
-      </div>
-      <div class="modal-body" style="display: flex; flex-direction: column;">
-        <div id="focus-chart-container"></div>
+  <div class="modal-overlay" id="focus-modal">
+    <div class="modal-card">
+      <div class="modal-header"><h3 class="card-title" id="focus-modal-title"><span>Focused Chart</span></h3><button class="hdr-btn" id="btn-close-focus">Close (Esc)</button></div>
+      <div class="modal-body"><div id="focus-chart-container"></div></div>
+    </div>
+  </div>
+
+  <!-- Glossary Modal -->
+  <div class="modal-overlay" id="glossary-modal">
+    <div class="modal-card" style="max-width:740px;">
+      <div class="modal-header"><h3 class="card-title"><span>Plain-English Inventory Glossary</span></h3><button class="hdr-btn" id="btn-close-glossary">Close</button></div>
+      <div class="modal-body" id="glossary-body"></div>
+    </div>
+  </div>
+
+  <!-- Overview Grid Modal -->
+  <div class="modal-overlay" id="overview-modal">
+    <div class="modal-card" style="max-width:960px;">
+      <div class="modal-header"><h3 class="card-title"><span>All 12 Slides Overview</span></h3><button class="hdr-btn" id="btn-close-overview">Close</button></div>
+      <div class="modal-body"><div class="overview-grid" id="overview-grid"></div></div>
+    </div>
+  </div>
+
+  <!-- Diagnostics Modal -->
+  <div class="modal-overlay" id="diag-modal">
+    <div class="modal-card" style="max-width:680px;">
+      <div class="modal-header"><h3 class="card-title"><span>Chart &amp; Data Diagnostics (Key D)</span></h3><button class="hdr-btn" id="btn-close-diag">Close</button></div>
+      <div class="modal-body" id="diag-body"></div>
+    </div>
+  </div>
+
+  <!-- Help / Shortcuts Modal -->
+  <div class="modal-overlay" id="help-modal">
+    <div class="modal-card" style="max-width:520px;">
+      <div class="modal-header"><h3 class="card-title"><span>Keyboard Shortcuts &amp; Tour</span></h3><button class="hdr-btn" id="btn-close-help">Close</button></div>
+      <div class="modal-body" style="font-size:13px;line-height:1.6;">
+        <p><strong>Arrows / Space:</strong> Next or Previous slide &nbsp;|&nbsp; <strong>1–9:</strong> Jump to slide</p>
+        <p><strong>M:</strong> Meeting Mode &nbsp;|&nbsp; <strong>N:</strong> Speaker Notes &nbsp;|&nbsp; <strong>G:</strong> Overview Grid</p>
+        <p><strong>F:</strong> Fullscreen &nbsp;|&nbsp; <strong>D:</strong> Diagnostics &nbsp;|&nbsp; <strong>Esc:</strong> Close modal</p>
+        <button class="hdr-btn primary" id="btn-restart-tour" style="align-self:flex-start;margin-top:6px;">Restart 4-Step Guided Tour</button>
       </div>
     </div>
   </div>
 
-  <!-- Data Governance & Assumptions Modal -->
-  <div class="modal-overlay" id="modal-assumptions">
-    <div class="modal-dialog" style="max-width: 800px;">
-      <div class="modal-header">
-        <h3 class="modal-title">Data Quality Rules, Scope & Analytical Assumptions</h3>
-        <button class="header-btn" id="btn-close-assumptions" style="color: var(--text-main); border: none;">✕</button>
-      </div>
-      <div class="modal-body" style="display: flex; flex-direction: column; gap: 12px; font-size: 13px; line-height: 1.5;">
-        <div>
-          <h4 style="color: var(--cat-action-figures); margin-bottom: 4px;">1. Missing Stock Treatment & Imputation</h4>
-          <p>The raw dataset contains 753 weeks with blank UnitsInStock. In default <strong>Interpolate</strong> mode, a linear interpolation between the nearest known past and future closing stock values for that specific SKU and store is performed. Edge cases at the time-series boundary adopt the nearest known observation. In <strong>Exclude</strong> mode, these 753 records are excluded from stock sums and stock row counts, while sales figures remain completely intact.</p>
-        </div>
-        <div>
-          <h4 style="color: var(--cat-action-figures); margin-bottom: 4px;">2. Category Label Normalization</h4>
-          <p>The raw dataset contained 1,318 records with inconsistent casing, trailing spaces, and spelling variants. The cleaning engine cleans whitespace, folds case, and executes a statistical mode-per-ProductID map to resolve all variants into 4 canonical categories: Action Figures, Board Games, Dolls, and Puzzles.</p>
-        </div>
-        <div>
-          <h4 style="color: var(--cat-action-figures); margin-bottom: 4px;">3. Unobservable Lost Sales Proxy</h4>
-          <p>Because physical retail sales cannot exceed stock on hand, true demand during stockout weeks is unobservable. We proxy lost sales by calculating the average UnitsSold of the same SKU and store in the nearest non-stockout weeks within the identical Season window.</p>
-        </div>
-        <div>
-          <h4 style="color: var(--cat-action-figures); margin-bottom: 4px;">4. Warehouse Capacity Proxy</h4>
-          <p>Physical warehouse floor limits are unrecorded. We utilize the empirical 95th-percentile weekly inventory volume per store (7,850 units total portfolio capacity) as an operational capacity guardrail.</p>
+  <!-- Speaker Notes Drawer -->
+  <aside class="side-drawer" id="notes-drawer">
+    <div class="modal-header" style="padding:0 0 10px 0;"><h3 class="card-title"><span>Speaker Notes (Key N)</span></h3><button class="hdr-btn" id="btn-close-notes">Close</button></div>
+    <div id="notes-content" style="font-size:13px;line-height:1.55;display:flex;flex-direction:column;gap:12px;"></div>
+  </aside>
+
+  <!-- First-Run Tour -->
+  <div class="modal-overlay" id="tour-overlay">
+    <div class="modal-card" style="max-width:460px;">
+      <div class="modal-header"><h3 class="card-title" id="tour-title"><span>Welcome to ToyJoy Intelligence</span></h3><button class="hdr-btn" id="btn-skip-tour">Skip</button></div>
+      <div class="modal-body">
+        <p id="tour-text" style="font-size:13.5px;line-height:1.5;"></p>
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-top:8px;">
+          <span id="tour-step-lbl" style="font-size:12px;color:var(--text-muted);">Step 1 of 4</span>
+          <button class="hdr-btn primary" id="btn-next-tour">Next →</button>
         </div>
       </div>
     </div>
   </div>
 
-  <!-- Fallback Friendly Data Loader Panel (if both fetch and backup fail) -->
-  <div class="modal-overlay" id="modal-fallback-loader">
-    <div class="modal-dialog" style="max-width: 550px; text-align: center;">
-      <div class="modal-header">
-        <h3 class="modal-title">Load ToyJoy Inventory Data</h3>
-      </div>
-      <div class="modal-body" style="padding: 24px; display: flex; flex-direction: column; align-items: center; gap: 14px;">
-        <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="#7C3AED" stroke-width="1.8">
-          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
-          <polyline points="17 8 12 3 7 8"></polyline>
-          <line x1="12" y1="3" x2="12" y2="15"></line>
-        </svg>
-        <p>Could not auto-fetch CSV via browser protocol. Please select or drop <strong>toyjoy_inventory.csv</strong> or <strong>toyjoy_inventory_cleaned.csv</strong> from this folder:</p>
-        <input type="file" id="manual-file-input" accept=".csv" style="display: none;">
-        <button class="header-btn" id="btn-browse-file" style="background: #7C3AED; color: #FFFFFF; padding: 10px 20px; font-size: 14px; font-weight: 600;">Browse Local File</button>
-        <span style="font-size: 11px; color: var(--text-dim);">Processed entirely locally in your browser. Nothing uploaded to any server.</span>
-      </div>
-    </div>
-  </div>
-
-  <!-- Main Application Script & Data Store -->
   <script src="data.js"></script>
   <script src="app.js"></script>
 </body>

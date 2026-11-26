@@ -1,2613 +1,1281 @@
-/**
- * ToyJoy Inventory Optimization & Supply Chain Intelligence
- * Executive Presentation & Interactive Power BI Analytics Engine
- * Version: 2.0 (Enterprise Boardroom Edition)
- */
-
 (function () {
   'use strict';
 
-  // =========================================================================
-  // CONSTANTS & PALETTES
-  // =========================================================================
-  const CATEGORY_COLORS = {
-    'Action Figures': '#7C3AED', // Violet
-    'Puzzles':        '#0D9488', // Teal
-    'Dolls':          '#DB2777', // Pink
-    'Board Games':    '#F59E0B'  // Amber
+  const CAT_ORDER = ['Action Figures', 'Puzzles', 'Dolls', 'Board Games'];
+  const CAT_COLORS = {
+    'Action Figures': '#7C3AED',
+    'Puzzles': '#0D9488',
+    'Dolls': '#DB2777',
+    'Board Games': '#F59E0B'
+  };
+  const STORE_ORDER = ['ONL01', 'ST01', 'ST02', 'ST03', 'ST04'];
+  const SEASON_ORDER = ['Regular', 'Summer Holidays', 'School Reopening', 'Raksha Bandhan', "Children's Day", 'Diwali Season', 'Christmas & New Year'];
+  const HEALTH_ORDER = ['Overstocked', 'Stockout-Prone', 'Healthy', 'Slow Mover'];
+  const HEALTH_CLASS = {
+    'Overstocked': 'health-overstocked',
+    'Stockout-Prone': 'health-stockout',
+    'Healthy': 'health-healthy',
+    'Slow Mover': 'health-slow'
+  };
+  const Z_TABLE = { 90: 1.282, 90.5: 1.311, 91: 1.341, 91.5: 1.372, 92: 1.405, 92.5: 1.440, 93: 1.476, 93.5: 1.514, 94: 1.555, 94.5: 1.598, 95: 1.645, 95.5: 1.695, 96: 1.751, 96.5: 1.812, 97: 1.881, 97.5: 1.960, 98: 2.054, 98.5: 2.170, 99: 2.326, 99.5: 2.576 };
+
+  const CAT_MAP = {
+    'action figures': 'Action Figures',
+    'puzzles': 'Puzzles',
+    '3d puzzles & jigsaws': 'Puzzles',
+    'dolls': 'Dolls',
+    'board games': 'Board Games'
   };
 
-  const STATUS_COLORS = {
-    'Healthy':        '#10B981',
-    'Overstocked':    '#8B5CF6',
-    'Stockout-prone': '#EF4444',
-    'Slow mover':     '#64748B'
+  const JARGON = {
+    turnover: { plain: 'How Fast Stock Sells (Turnover)', tech: 'Inventory Turnover Rate' },
+    stockout: { plain: 'How Often Shelves Are Empty', tech: 'Stockout Rate (%)' },
+    excess: { plain: 'Cash Tied Up in Extra Stock', tech: 'Excess Inventory Value' },
+    woc: { plain: 'Weeks of Stock on Hand', tech: 'Weeks of Cover (WOC)' },
+    safety: { plain: 'Buffer Stock / When to Reorder', tech: 'Safety Stock & Reorder Point' }
   };
 
-  const SEASON_COLORS = {
-    'Diwali Season':        '#F59E0B',
-    'Christmas & New Year': '#EF4444',
-    'Summer Holidays':      '#3B82F6',
-    'Raksha Bandhan':       '#EC4899',
-    "Children's Day":       '#10B981',
-    'School Reopening':     '#8B5CF6',
-    'Regular':              '#94A3B8'
-  };
+  const GLOSSARY = [
+    { term: 'How Fast Stock Sells (Turnover)', tech: 'Inventory Turnover Rate', def: 'Total units sold divided by average stock held. Higher means cash cycles back faster.', ex: 'ToyJoy sold 161,426 units on ~5,613 avg weekly stock (28.8× over 3 years).' },
+    { term: 'How Often Shelves Are Empty', tech: 'Stockout Rate', def: 'Share of store-weeks where ending stock hit 0 units.', ex: '1,574 of 18,840 store-weeks (8.35%) ended empty.' },
+    { term: 'Cash Tied Up in Extra Stock', tech: 'Excess Inventory Value', def: 'Cost of unsold units sitting above the target weeks-of-cover limit (default 8 weeks).', ex: 'Space Rangers Figure holds ~₹18.6L above 8 weeks of cover.' },
+    { term: 'Weeks of Stock on Hand', tech: 'Weeks of Cover (WOC)', def: 'Current stock divided by average weekly sales over the last 13 weeks.', ex: '160 units on hand ÷ 20 sold/week = 8 weeks of cover.' },
+    { term: 'Buffer Stock & When to Reorder', tech: 'Safety Stock & Reorder Point', def: 'Extra cushion kept for delivery delays or sudden demand spikes, plus the stock level that triggers a new order.', ex: 'Ordering when stock hits the trigger prevents empty festival shelves.' },
+    { term: 'Storage Ceiling Proxy', tech: 'Warehouse Capacity (95th Percentile)', def: 'Usual upper stock ceiling per store based on the 95th percentile of historical weekly units.', ex: 'Across all 5 channels, the combined ceiling is ~8,499 units.' }
+  ];
 
-  const Z_TABLE = {
-    90: 1.282, 91: 1.341, 92: 1.405, 93: 1.476, 94: 1.555,
-    95: 1.645, 96: 1.751, 97: 1.881, 98: 2.054, 99: 2.326
-  };
+  const SLIDE_NOTES = [
+    { title: '1. Case Overview', script: 'ToyJoy faces a classic two-sided stock problem: slow toys sit in storage tying up cash, while fast-moving toys run empty during festivals. Over the next 11 slides we show where the cash is stuck, where sales are lost, and exact Monday actions.', q: 'Why use 3 years of weekly data?', a: 'Three full holiday cycles let us separate one-off blips from repeatable Diwali, Christmas, and Summer surges.' },
+    { title: '2. Executive Summary', script: 'Across 3 years, ToyJoy sold 161,426 toys worth about ₹18.5 Cr. Yet shelves ran empty in 8.35% of store-weeks (above our 5% target), and ~₹41 lakh sits in extra stock above 8 weeks of cover.', q: 'Which issue hurts us more right now?', a: 'Both feed each other: slow toys consume warehouse space and cash that should fund peak-season winners.' },
+    { title: '3. Our Data & Cleaning', script: 'We verified 18,840 weekly rows across 24 toys, 5 channels, and 157 weeks with zero duplicates. We standardized 1,318 category typos and documented 753 blank stock rows with a live toggle.', q: 'What happens if we exclude the 753 blank stock rows?', a: 'Only stock-based metrics adjust slightly; Total Units Sold and Revenue stay 100% identical.' },
+    { title: '4. Inventory & Sales KPI Dashboard', script: 'Sales spike sharply every Diwali and Christmas while total network stock climbs near our 95th-percentile storage ceiling. Online (ONL01) moves volume fastest per store.', q: 'Are stores actually running out of physical space?', a: 'Total units approach the ~8,500-unit network ceiling right before peaks, squeezing room for top sellers.' },
+    { title: '5. Product Performance', script: 'A small group of fast-moving toys drives the bulk of revenue, while several high-cost items sell slowly. Click any bar or table row to isolate that toy across the whole deck.', q: 'Should we drop the bottom-ranked toys?', a: 'Not all at once—first pause reorders and clear excess units on the slowest high-cost items.' },
+    { title: '6. Overstock & Cash Tied Up (Q1)', script: 'At an 8-week cover limit, just 5 slow-moving toys tie up over 85% of excess cash—led by Space Rangers Figure (~₹18.6L) and Dollhouse Playset (~₹7.0L). Adjust the slider to test tighter limits.', q: 'Why 8 weeks as the default limit?', a: 'With 1–2 week supplier lead times, 8 weeks is nearly 2 months of stock—plenty of buffer outside peak builds.' },
+    { title: '7. Stockouts & Lost Sales Risk (Q2)', script: 'Princess Doll Set (184 empty weeks) and Superhero Mega Pack (178) run out most often. The heatmap shows stockouts cluster around festival and school-reopening peaks.', q: 'Is "Estimated Missed Sales" exact?', a: 'No—unrecorded walk-away demand cannot be seen directly, so we label it clearly as a proxy based on nearby in-stock weeks.' },
+    { title: '8. Seasonal Demand Patterns (Q3)', script: 'Diwali and Christmas lift demand 2×–3× over regular weeks. Right now, stock often dips mid-festival instead of building 3–4 weeks ahead.', q: 'When should festive stock arrive?', a: 'Build buffer 3–4 weeks before Diwali and Christmas so shelves stay full through the peak.' },
+    { title: '9. Reorder Simulator (Q5)', script: 'Pick any toy and test shorter delivery times or higher service targets. You can immediately see the buffer stock, reorder trigger, and cash impact.', q: 'Is this a guaranteed forecast?', a: 'No—it is an indicative planning tool assuming stable lead times and normal weekly demand spread.' },
+    { title: '10. Inventory Adjustment Playbook (Q4)', script: 'Instead of one blanket rule, we split toys into three playbooks: pause & clear overstocked items, pre-build festive stars, and rebalance excess retail stock to ONL01.', q: 'Why move stock to Online instead of discounting everywhere?', a: 'ONL01 sells faster, so transferring excess units recovers full margin before markdowns are needed.' },
+    { title: '11. Implementation Roadmap', script: 'Quick wins in the first 30 days free ₹20–30L in cash and restock chronic stockout items. Months 3–6 lock in automated seasonal triggers and supplier SLAs.', q: 'What can store managers start on Monday?', a: 'Pause reorders on the top 5 overstocked toys and prioritize shelf replenishment for the top 5 stockout toys.' },
+    { title: '12. Recommendations & Assumptions', script: 'Every recommendation links directly to its evidence and underlying assumptions A1–A10, plus the three real-world gaps we still need from operations.', q: 'What data should we collect next?', a: 'Vendor-level lead times, warehouse square footage, and lost-sale click/basket logs.' }
+  ];
 
-  // =========================================================================
-  // APPLICATION STATE
-  // =========================================================================
   const state = {
     rawRows: [],
-    cleanedRows: [],
-    products: {},        // Map of ProductID -> metadata & stats
-    stores: {},          // Map of StoreID -> metadata
-    dates: [],           // Unique sorted dates
-    trailingSales13: {}, // (ProductID, StoreID, DateIndex) -> 13wk avg sales
-    categoryVariants: {},// Variant -> { std, count }
-    missingStockCount: 0,
-    
-    // Filter & Configuration State
+    rows: [],
+    latestDate: '',
+    allDates: [],
+    catVariants: [],
+    blankStockCount: 0,
+    productStats: new Map(),
+    storeP95: {},
     filters: {
-      searchQuery: '',
       categories: new Set(),
+      productId: '',
+      productSearch: '',
       stores: new Set(),
       seasons: new Set(),
       years: new Set(),
-      classes: new Set(),
-      excessThresholdWeeks: 8,
-      stockTreatment: 'interp' // 'interp' | 'exclude'
+      healths: new Set(),
+      stockTreatment: 'interp'
     },
-
-    // UI State
     currentSlide: 0,
-    totalSlides: 13,
-    meetingMode: false,
+    totalSlides: 12,
+    explainSimply: true,
     darkTheme: false,
-    zoomLevel: 100,
-    slicersOpen: true,
-    activeSortCol: null,
-    activeSortAsc: true,
-    
-    // Chart registry
+    meetingMode: false,
+    zoom: 1,
+    s4Freq: 'monthly',
+    s5Metric: 'revenue',
+    s5TableMode: false,
+    s5Sort: { col: 'revenue', asc: false },
+    s6Threshold: 8,
+    s6View: 'bar',
+    s7Group: 'product',
     charts: {},
-    chartResizeObservers: {},
-    isReady: false
+    observers: {},
+    tourStep: 0
   };
 
-  // =========================================================================
-  // UTILITY FUNCTIONS: CURRENCY & FORMATTING
-  // =========================================================================
-  function formatINR(val, compact = false) {
-    if (val === null || val === undefined || isNaN(val)) return '₹0';
-    const num = Number(val);
+  function safeDiv(a, b) { return (!b || !isFinite(a / b)) ? null : a / b; }
+
+  function fmtINR(v, compact = false) {
+    if (v === null || v === undefined || !isFinite(v)) return 'n/a';
+    const neg = v < 0, a = Math.abs(v);
     if (compact) {
-      if (Math.abs(num) >= 1e7) {
-        return `₹${(num / 1e7).toFixed(2)} Cr`;
-      } else if (Math.abs(num) >= 1e5) {
-        return `₹${(num / 1e5).toFixed(2)} L`;
-      } else if (Math.abs(num) >= 1e3) {
-        return `₹${(num / 1e3).toFixed(1)} K`;
-      }
-      return `₹${Math.round(num)}`;
+      if (a >= 1e7) return `${neg ? '-' : ''}₹${(a / 1e7).toFixed(2)} Cr`;
+      if (a >= 1e5) return `${neg ? '-' : ''}₹${(a / 1e5).toFixed(2)} L`;
+      if (a >= 1e3) return `${neg ? '-' : ''}₹${(a / 1e3).toFixed(1)} K`;
+      return `${neg ? '-' : ''}₹${Math.round(a)}`;
     }
-    // Full Indian comma format
-    const isNeg = num < 0;
-    const absStr = Math.round(Math.abs(num)).toString();
-    let lastThree = absStr.substring(absStr.length - 3);
-    const otherNumbers = absStr.substring(0, absStr.length - 3);
-    if (otherNumbers !== '') lastThree = ',' + lastThree;
-    const res = otherNumbers.replace(/\B(?=(\d{2})+(?!\d))/g, ',') + lastThree;
-    return `${isNeg ? '-' : ''}₹${res}`;
+    return `${neg ? '-' : ''}₹${Math.round(a).toLocaleString('en-IN')}`;
   }
 
-  function formatNumber(val, decimals = 0) {
-    if (val === null || val === undefined || isNaN(val)) return '0';
-    return Number(val).toLocaleString('en-IN', {
-      minimumFractionDigits: decimals,
-      maximumFractionDigits: decimals
-    });
+  function fmtNum(v) { return (v === null || v === undefined || !isFinite(v)) ? 'n/a' : Math.round(v).toLocaleString('en-IN'); }
+  function fmtPct(v, d = 1) { return (v === null || v === undefined || !isFinite(v)) ? 'n/a' : `${v.toFixed(d)}%`; }
+
+  function ttCard(title, sub, items) {
+    return `<div style="min-width:190px;max-width:280px;font-family:Inter,sans-serif;">
+      <div style="font-weight:700;font-size:12.5px;margin-bottom:2px;white-space:normal;">${title}</div>
+      ${sub ? `<div style="font-size:11px;color:#64748B;margin-bottom:6px;white-space:normal;">${sub}</div>` : ''}
+      <div style="display:flex;flex-direction:column;gap:3px;">
+        ${items.map(it => `<div style="display:flex;justify-content:space-between;gap:12px;font-size:11.5px;">
+          <span style="color:#475569;">${it.color ? `<span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${it.color};margin-right:5px;"></span>` : ''}${it.label}</span>
+          <strong style="font-variant-numeric:tabular-nums;">${it.value}</strong>
+        </div>`).join('')}
+      </div>
+    </div>`;
   }
 
-  function debounce(fn, ms = 150) {
-    let t;
-    return function (...args) {
-      clearTimeout(t);
-      t = setTimeout(() => fn.apply(this, args), ms);
-    };
+  function themeColors() {
+    return state.darkTheme
+      ? { text: '#CBD5E1', title: '#F8FAFC', grid: 'rgba(148,163,184,0.14)', bg: 'transparent' }
+      : { text: '#475569', title: '#0F172A', grid: 'rgba(15,23,42,0.08)', bg: 'transparent' };
   }
 
-  // =========================================================================
-  // SVG SPARKLINE GENERATOR
-  // =========================================================================
-  function renderSparkline(svgId, values, strokeColor) {
-    const svg = document.getElementById(svgId);
-    if (!svg || !values || values.length === 0) return;
-
-    const w = 58;
-    const h = 20;
-    const min = Math.min(...values);
-    const max = Math.max(...values);
-    const range = (max - min) || 1;
-
-    const points = values.map((v, i) => {
-      const x = (i / (values.length - 1)) * w;
-      const y = h - ((v - min) / range) * (h - 4) - 2;
-      return `${x.toFixed(1)},${y.toFixed(1)}`;
-    });
-
-    const pathD = `M ${points.join(' L ')}`;
-    const areaD = `${pathD} L ${w},${h} L 0,${h} Z`;
-
-    svg.setAttribute('viewBox', `0 0 ${w} ${h}`);
-    svg.innerHTML = `
-      <defs>
-        <linearGradient id="grad-${svgId}" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stop-color="${strokeColor}" stop-opacity="0.3"/>
-          <stop offset="100%" stop-color="${strokeColor}" stop-opacity="0.0"/>
-        </linearGradient>
-      </defs>
-      <path d="${areaD}" fill="url(#grad-${svgId})" />
-      <path d="${pathD}" fill="none" stroke="${strokeColor}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
-    `;
-  }
-
-  // =========================================================================
-  // DATA INGESTION & FALLBACK CHAIN
-  // =========================================================================
-  async function loadData() {
-    updateDataStatus('Attempting CSV fetch...', 'connecting');
-
-    // 1. Try local CSV fetches
-    const csvTargets = ['./toyjoy_inventory.csv', './toyjoy_inventory_cleaned.csv'];
-    for (const target of csvTargets) {
-      try {
-        const resp = await fetch(target, { cache: 'no-cache' });
-        if (resp.ok) {
-          const text = await resp.text();
-          if (text && text.length > 1000) {
-            parseCSVText(text, target.replace('./', ''));
-            return;
-          }
-        }
-      } catch (e) {
-        // fetch blocked on file:// or network error
-      }
-    }
-
-    // 2. Try window.TOYJOY_DATA from data.js
-    if (window.TOYJOY_DATA && window.TOYJOY_DATA.rows && window.TOYJOY_DATA.rows.length > 0) {
-      const cols = window.TOYJOY_DATA.columns;
-      const objRows = window.TOYJOY_DATA.rows.map(r => {
-        const obj = {};
-        cols.forEach((c, idx) => { obj[c] = r[idx]; });
-        return obj;
-      });
-      processRawDataset(objRows, 'data.js (Embedded Backup)');
+  function renderChart(id, optBuilder, hasData = true) {
+    const el = document.getElementById(id);
+    if (!el) return;
+    if (!hasData) {
+      if (state.charts[id]) { state.charts[id].dispose(); delete state.charts[id]; }
+      el.innerHTML = `<div class="chart-empty-state"><strong>No matching records</strong><span style="font-size:12px;">Clear or adjust filters to view this chart.</span></div>`;
       return;
     }
-
-    // 3. Fallback to manual file prompt
-    updateDataStatus('Manual upload required', 'error');
-    const modal = document.getElementById('modal-fallback-loader');
-    if (modal) modal.classList.add('active');
-  }
-
-  function parseCSVText(csvText, filename) {
-    Papa.parse(csvText, {
-      header: true,
-      skipEmptyLines: true,
-      dynamicTyping: false,
-      complete: function (results) {
-        if (results.data && results.data.length > 0) {
-          processRawDataset(results.data, filename);
-        } else {
-          showErrorModal('Parsed CSV returned 0 rows.');
+    if (el.querySelector('.chart-empty-state')) el.innerHTML = '';
+    try {
+      let inst = echarts.getInstanceByDom(el);
+      if (!inst) {
+        inst = echarts.init(el);
+        state.charts[id] = inst;
+        if (!state.observers[id] && typeof ResizeObserver !== 'undefined') {
+          const ro = new ResizeObserver(() => { const c = state.charts[id]; if (c && el.clientWidth > 0 && el.clientHeight > 0) c.resize(); });
+          ro.observe(el);
+          state.observers[id] = ro;
         }
-      },
-      error: function (err) {
-        showErrorModal('PapaParse error: ' + err.message);
       }
-    });
+      const opt = optBuilder(themeColors());
+      inst.setOption(opt, true);
+      if (el.clientWidth > 0 && el.clientHeight > 0) inst.resize();
+    } catch (err) {
+      el.innerHTML = `<div class="chart-empty-state"><strong>Chart render issue</strong><span style="font-size:11px;">${err.message}</span></div>`;
+    }
   }
 
-  // =========================================================================
-  // DATA CLEANING & REVERSIBLE IMPUTATION ENGINE
-  // =========================================================================
-  function processRawDataset(rows, sourceName) {
-    state.rawRows = rows;
-    state.missingStockCount = 0;
-    state.categoryVariants = {};
+  function renderStory(id, cfg) {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.innerHTML = `
+      <div class="story-key-card">
+        <span class="story-key-label">${cfg.keyLabel}</span>
+        <span class="story-key-value">${cfg.keyValue}</span>
+        <span class="story-key-sub">${cfg.keySub}</span>
+      </div>
+      <div class="simple-words-box"><strong>In simple words:</strong> ${cfg.simpleWords}</div>
+      <div>
+        <span class="story-section-hdr">What the data shows</span>
+        <ul class="story-bullets">${cfg.bullets.map(b => `<li>${b}</li>`).join('')}</ul>
+      </div>
+      <div class="story-why"><strong>Why it matters:</strong> ${cfg.why}</div>
+      <div class="story-action-box">
+        <span class="action-chip">${cfg.actionLabel || 'What to do on Monday'}</span>
+        <span class="story-action-text">${cfg.actionText}</span>
+      </div>`;
+  }
 
-    // Validate 10 mandatory columns
-    const reqCols = ['ProductID', 'ProductName', 'Category', 'StoreID', 'Date', 'UnitsSold', 'UnitsInStock', 'UnitCost', 'UnitPrice', 'Season'];
-    const first = rows[0] || {};
-    const missing = reqCols.filter(c => !(c in first));
-    if (missing.length > 0) {
-      showErrorModal(`Invalid dataset. Missing required columns: ${missing.join(', ')}`);
-      return;
-    }
-
-    // Pass 1: Product Mode Category Discovery & Normalization
-    // Group ProductID -> Map of Category Variants
-    const prodCatCounts = {};
-    rows.forEach(r => {
-      const pid = r.ProductID.trim();
-      const rawCat = (r.Category || '').trim();
-      if (!prodCatCounts[pid]) prodCatCounts[pid] = {};
-      prodCatCounts[pid][rawCat] = (prodCatCounts[pid][rawCat] || 0) + 1;
-    });
-
-    // Determine Canonical Category per Product (Mode)
-    const canonicalProdCat = {};
-    Object.keys(prodCatCounts).forEach(pid => {
-      const variants = prodCatCounts[pid];
-      // Pick variant with maximum frequency; if variant is lowercase/non-standard, map to proper Title Case
-      let bestVar = '';
-      let bestCnt = -1;
-      Object.entries(variants).forEach(([v, cnt]) => {
-        if (cnt > bestCnt) { bestCnt = cnt; bestVar = v; }
-      });
-      // Standardize to 4 known canonical categories
-      let std = bestVar;
-      const lower = bestVar.toLowerCase();
-      if (lower.includes('action')) std = 'Action Figures';
-      else if (lower.includes('board')) std = 'Board Games';
-      else if (lower.includes('doll')) std = 'Dolls';
-      else if (lower.includes('puzzle')) std = 'Puzzles';
-      canonicalProdCat[pid] = std;
-    });
-
-    // Pass 2: Clean and structure records
-    const cleaned = [];
+  function processRawRows(raw) {
+    const varMap = new Map();
+    let blanks = 0;
+    const grouped = new Map();
     const dateSet = new Set();
-    const prodMap = {};
-    const storeMap = {};
 
-    rows.forEach((r, idx) => {
-      const pid = r.ProductID.trim();
-      const pname = (r.ProductName || '').trim();
-      const rawCat = (r.Category || '').trim();
-      const stdCat = canonicalProdCat[pid] || 'Action Figures';
-
-      // Track category variant anomalies
-      if (rawCat !== stdCat) {
-        if (!state.categoryVariants[rawCat]) {
-          state.categoryVariants[rawCat] = { std: stdCat, count: 0 };
-        }
-        state.categoryVariants[rawCat].count++;
-      }
-
-      const storeId = r.StoreID.trim();
-      const channel = storeId.startsWith('ONL') ? 'Online' : 'Retail';
-      const date = r.Date.trim();
+    raw.forEach(r => {
+      const pid = String(r.ProductID || '').trim();
+      const pname = String(r.ProductName || '').trim();
+      const rawCat = String(r.Category || '');
+      const stdCat = CAT_MAP[rawCat.trim().toLowerCase()] || 'Other';
+      if (rawCat !== stdCat) varMap.set(`${rawCat}|||${stdCat}`, (varMap.get(`${rawCat}|||${stdCat}`) || 0) + 1);
+      const store = String(r.StoreID || '').trim();
+      const date = String(r.Date || '').trim();
       dateSet.add(date);
+      const sold = Number(r.UnitsSold) || 0;
+      const rawStockStr = String(r.UnitsInStock === undefined || r.UnitsInStock === null ? '' : r.UnitsInStock).trim();
+      const rawStock = rawStockStr === '' ? null : Number(rawStockStr);
+      if (rawStock === null) blanks++;
+      const cost = Number(r.UnitCost) || 0;
+      const price = Number(r.UnitPrice) || 0;
+      const season = String(r.Season || 'Regular').trim() || 'Regular';
+      const channel = store === 'ONL01' ? 'Online' : 'Retail';
 
-      const unitsSold = Math.max(0, parseFloat(r.UnitsSold) || 0);
-      const unitCost = parseFloat(r.UnitCost) || 0;
-      const unitPrice = parseFloat(r.UnitPrice) || 0;
-      const season = (r.Season || 'Regular').trim();
-
-      // Check missing UnitsInStock (blank or null)
-      const rawStockStr = r.UnitsInStock !== undefined && r.UnitsInStock !== null ? String(r.UnitsInStock).trim() : '';
-      const isMissingStock = rawStockStr === '' || r.StockImputed === 'Y';
-      if (isMissingStock) state.missingStockCount++;
-
-      const initialStock = isMissingStock ? null : Math.max(0, parseFloat(rawStockStr) || 0);
-
-      const rec = {
-        index: idx,
-        ProductID: pid,
-        ProductName: pname,
-        Category: stdCat,
-        StoreID: storeId,
-        Channel: channel,
-        Date: date,
-        UnitsSold: unitsSold,
-        RawUnitsInStock: initialStock,
-        UnitsInStock: initialStock, // Will be interpolated below
-        IsImputed: isMissingStock,
-        UnitCost: unitCost,
-        UnitPrice: unitPrice,
-        Season: season,
-        Revenue: unitsSold * unitPrice,
-        CostOfSales: unitsSold * unitCost,
-        GrossProfit: (unitsSold * unitPrice) - (unitsSold * unitCost)
-      };
-
-      cleaned.push(rec);
-
-      // Metadata collections
-      if (!prodMap[pid]) {
-        prodMap[pid] = {
-          id: pid,
-          name: pname,
-          category: stdCat,
-          unitCost: unitCost,
-          unitPrice: unitPrice,
-          marginPct: unitPrice > 0 ? ((unitPrice - unitCost) / unitPrice) * 100 : 0
-        };
-      }
-      if (!storeMap[storeId]) {
-        storeMap[storeId] = { id: storeId, channel: channel, name: channel === 'Online' ? 'Online Hub (ONL01)' : `Retail Store ${storeId}` };
-      }
-    });
-
-    // Pass 3: Time Series Sorting & Linear Stock Interpolation
-    // Group records by (ProductID, StoreID)
-    const seriesGroups = {};
-    cleaned.forEach(r => {
-      const key = `${r.ProductID}__${r.StoreID}`;
-      if (!seriesGroups[key]) seriesGroups[key] = [];
-      seriesGroups[key].push(r);
-    });
-
-    Object.values(seriesGroups).forEach(series => {
-      series.sort((a, b) => (a.Date > b.Date ? 1 : -1));
-
-      for (let i = 0; i < series.length; i++) {
-        if (series[i].IsImputed) {
-          // Find previous known non-imputed stock
-          let prevVal = null;
-          let prevIdx = -1;
-          for (let p = i - 1; p >= 0; p--) {
-            if (!series[p].IsImputed && series[p].RawUnitsInStock !== null) {
-              prevVal = series[p].RawUnitsInStock;
-              prevIdx = p;
-              break;
-            }
-          }
-
-          // Find next known non-imputed stock
-          let nextVal = null;
-          let nextIdx = -1;
-          for (let n = i + 1; n < series.length; n++) {
-            if (!series[n].IsImputed && series[n].RawUnitsInStock !== null) {
-              nextVal = series[n].RawUnitsInStock;
-              nextIdx = n;
-              break;
-            }
-          }
-
-          let interpolated = 0;
-          if (prevVal !== null && nextVal !== null) {
-            interpolated = prevVal + ((nextVal - prevVal) * (i - prevIdx)) / (nextIdx - prevIdx);
-            interpolated = Math.round(interpolated);
-          } else if (prevVal !== null) {
-            interpolated = prevVal;
-          } else if (nextVal !== null) {
-            interpolated = nextVal;
-          }
-
-          series[i].InterpolatedStock = interpolated;
-          series[i].UnitsInStock = interpolated;
-        } else {
-          series[i].InterpolatedStock = series[i].RawUnitsInStock;
-          series[i].UnitsInStock = series[i].RawUnitsInStock;
-        }
-      }
-    });
-
-    // Pass 4: Compute Trailing 13-Week Average Sales per (ProductID, StoreID, Date)
-    const sortedDates = Array.from(dateSet).sort();
-    state.dates = sortedDates;
-
-    // Date index lookup
-    const dateIndexMap = {};
-    sortedDates.forEach((d, i) => { dateIndexMap[d] = i; });
-
-    Object.values(seriesGroups).forEach(series => {
-      series.forEach((r, idx) => {
-        // Collect units sold in trailing 13 weeks (including current week)
-        const start = Math.max(0, idx - 12);
-        let sumSales = 0;
-        let countWeeks = 0;
-        for (let s = start; s <= idx; s++) {
-          sumSales += series[s].UnitsSold;
-          countWeeks++;
-        }
-        const avg13 = countWeeks > 0 ? sumSales / countWeeks : 0;
-        r.AvgWeeklySales13 = avg13;
-        r.WeeksOfCover = avg13 > 0 ? (r.UnitsInStock / avg13) : (r.UnitsInStock > 0 ? 52 : 0);
+      const key = `${pid}|${store}`;
+      if (!grouped.has(key)) grouped.set(key, []);
+      grouped.get(key).push({
+        ProductID: pid, ProductName: pname, RawCategory: rawCat, Category: stdCat,
+        StoreID: store, Channel: channel, Date: date, Year: date.slice(0, 4), Month: date.slice(0, 7),
+        UnitsSold: sold, RawStock: rawStock, InterpStock: rawStock, IsImputed: rawStock === null,
+        UnitCost: cost, UnitPrice: price, Revenue: sold * price, COGS: sold * cost, Season: season
       });
     });
 
-    state.cleanedRows = cleaned;
-    state.products = prodMap;
-    state.stores = storeMap;
+    const allDates = [...dateSet].sort();
+    state.allDates = allDates;
+    state.latestDate = allDates[allDates.length - 1];
+    const last13Set = new Set(allDates.slice(-13));
 
-    // Update Header Status
-    updateDataStatus(`${sourceName} · ${formatNumber(cleaned.length)} rows`, 'ready');
+    const rows = [];
+    const prodAgg = new Map();
+    const storeWk = new Map();
 
-    // Build Slicers UI
-    buildSlicersUI();
+    grouped.forEach(arr => {
+      arr.sort((a, b) => a.Date.localeCompare(b.Date));
+      // Linear interpolation for missing UnitsInStock
+      const n = arr.length;
+      for (let i = 0; i < n; i++) {
+        if (arr[i].InterpStock === null) {
+          let prev = i - 1;
+          while (prev >= 0 && arr[prev].InterpStock === null) prev--;
+          let next = i + 1;
+          while (next < n && arr[next].InterpStock === null) next++;
+          if (prev >= 0 && next < n) {
+            const frac = (i - prev) / (next - prev);
+            arr[i].InterpStock = Math.round(arr[prev].InterpStock + frac * (arr[next].InterpStock - arr[prev].InterpStock));
+          } else if (prev >= 0) {
+            arr[i].InterpStock = arr[prev].InterpStock;
+          } else if (next < n) {
+            arr[i].InterpStock = arr[next].InterpStock;
+          } else {
+            arr[i].InterpStock = 0;
+          }
+        }
+      }
 
-    // Populate Slide 3 Data Cleaning Tables
-    populateDataCleaningSlide();
+      // Same-season nearest in-stock demand proxy for stockouts
+      const seasonInStock = new Map();
+      arr.forEach((row, idx) => {
+        if (row.InterpStock > 0) {
+          if (!seasonInStock.has(row.Season)) seasonInStock.set(row.Season, []);
+          seasonInStock.get(row.Season).push({ idx, sold: row.UnitsSold });
+        }
+      });
 
-    // Populate Simulator Product Select
-    populateSimulatorProducts();
+      arr.forEach((row, idx) => {
+        let missedUnits = 0;
+        if (row.InterpStock === 0) {
+          const candidates = seasonInStock.get(row.Season) || [];
+          if (candidates.length) {
+            const nearest = [...candidates].sort((a, b) => Math.abs(a.idx - idx) - Math.abs(b.idx - idx)).slice(0, 4);
+            const avgExp = nearest.reduce((s, x) => s + x.sold, 0) / nearest.length;
+            missedUnits = Math.max(0, Math.round(avgExp - row.UnitsSold));
+          }
+        }
+        row.MissedUnitsProxy = missedUnits;
+        row.MissedRevProxy = missedUnits * row.UnitPrice;
+        rows.push(row);
 
-    state.isReady = true;
+        const sk = `${row.StoreID}|${row.Date}`;
+        storeWk.set(sk, (storeWk.get(sk) || 0) + row.InterpStock);
 
-    // Re-render Active Slide
-    applyFiltersAndRender();
+        if (!prodAgg.has(row.ProductID)) {
+          prodAgg.set(row.ProductID, {
+            ProductID: row.ProductID, ProductName: row.ProductName, Category: row.Category,
+            UnitCost: row.UnitCost, UnitPrice: row.UnitPrice,
+            sold: 0, rev: 0, cogs: 0, stockSum: 0, stockCount: 0, soCount: 0, weeks: 0,
+            latestStock: 0, sold13: 0, missedRev: 0, psLatest: new Map(), ps13: new Map()
+          });
+        }
+        const p = prodAgg.get(row.ProductID);
+        p.sold += row.UnitsSold;
+        p.rev += row.Revenue;
+        p.cogs += row.COGS;
+        p.stockSum += row.InterpStock;
+        p.stockCount++;
+        if (row.InterpStock === 0) p.soCount++;
+        p.weeks++;
+        p.missedRev += row.MissedRevProxy;
+        if (row.Date === state.latestDate) {
+          p.latestStock += row.InterpStock;
+          p.psLatest.set(row.StoreID, row.InterpStock);
+        }
+        if (last13Set.has(row.Date)) {
+          p.sold13 += row.UnitsSold;
+          p.ps13.set(row.StoreID, (p.ps13.get(row.StoreID) || 0) + row.UnitsSold / 13);
+        }
+      });
+    });
+
+    // Store 95th percentile capacity proxy
+    STORE_ORDER.forEach(st => {
+      const vals = allDates.map(d => storeWk.get(`${st}|${d}`) || 0).sort((a, b) => a - b);
+      const idx95 = Math.floor(0.95 * (vals.length - 1));
+      state.storeP95[st] = vals[idx95] || 0;
+    });
+
+    // Classify Product Health
+    const revs = [...prodAgg.values()].map(p => p.rev).sort((a, b) => a - b);
+    const medRev = revs[Math.floor(revs.length / 2)] || 0;
+
+    prodAgg.forEach(p => {
+      const avgWk13 = p.sold13 / 13;
+      const woc = avgWk13 > 0 ? p.latestStock / avgWk13 : 99;
+      const soRate = (p.soCount / p.weeks) * 100;
+      const avgStock = p.stockSum / p.weeks;
+      const turn = avgStock > 0 ? p.sold / avgStock : 0;
+      p.woc = woc;
+      p.soRate = soRate;
+      p.turn = turn;
+      if (soRate >= 12) p.health = 'Stockout-Prone';
+      else if (woc > 12) p.health = 'Overstocked';
+      else if (p.rev < medRev * 0.65) p.health = 'Slow Mover';
+      else p.health = 'Healthy';
+    });
+
+    rows.forEach(r => {
+      r.ProductHealth = prodAgg.get(r.ProductID).health;
+    });
+
+    state.rawRows = raw;
+    state.rows = rows;
+    state.productStats = prodAgg;
+    state.blankStockCount = blanks;
+    state.catVariants = [...varMap.entries()].map(([k, count]) => {
+      const [rawLabel, std] = k.split('|||');
+      return { rawLabel, std, count };
+    }).sort((a, b) => b.count - a.count);
   }
 
-  function updateDataStatus(text, statusClass) {
-    const elText = document.getElementById('data-status-text');
-    const elDot = document.querySelector('.status-dot-pulse');
-    if (elText) elText.textContent = text;
-    if (elDot) {
-      elDot.style.background = statusClass === 'ready' ? '#10B981' : (statusClass === 'error' ? '#EF4444' : '#F59E0B');
-      elDot.style.boxShadow = `0 0 8px ${elDot.style.background}`;
-    }
+  function getStockVal(row) {
+    if (state.filters.stockTreatment === 'exclude' && row.IsImputed) return null;
+    return row.InterpStock;
   }
 
-  function showErrorModal(msg) {
-    alert('ToyJoy Engine Alert: ' + msg);
-  }
-
-  // =========================================================================
-  // CENTRAL FILTER & STORE ENGINE
-  // =========================================================================
   function getFilteredRows() {
     const f = state.filters;
-    const q = f.searchQuery.toLowerCase();
-
-    return state.cleanedRows.filter(r => {
-      // 1. Text Search (ProductID, ProductName, Category)
-      if (q && !r.ProductID.toLowerCase().includes(q) &&
-          !r.ProductName.toLowerCase().includes(q) &&
-          !r.Category.toLowerCase().includes(q)) {
-        return false;
-      }
-      // 2. Category Filter
-      if (f.categories.size > 0 && !f.categories.has(r.Category)) return false;
-      // 3. Store / Channel Filter
-      if (f.stores.size > 0 && !f.stores.has(r.StoreID) && !f.stores.has(r.Channel)) return false;
-      // 4. Season Filter
-      if (f.seasons.size > 0 && !f.seasons.has(r.Season)) return false;
-      // 5. Year Filter
-      const yr = r.Date.substring(0, 4);
-      if (f.years.size > 0 && !f.years.has(yr)) return false;
-
+    const q = f.productSearch.trim().toLowerCase();
+    return state.rows.filter(r => {
+      if (f.categories.size && !f.categories.has(r.Category)) return false;
+      if (f.productId && r.ProductID !== f.productId) return false;
+      if (q && !r.ProductName.toLowerCase().includes(q) && !r.ProductID.toLowerCase().includes(q)) return false;
+      if (f.stores.size && !f.stores.has(r.StoreID)) return false;
+      if (f.seasons.size && !f.seasons.has(r.Season)) return false;
+      if (f.years.size && !f.years.has(r.Year)) return false;
+      if (f.healths.size && !f.healths.has(r.ProductHealth)) return false;
       return true;
     });
   }
 
-  // Aggregation Engine
-  function computeAggregations(campaigns) {
-    const totalRows = campaigns.length;
-    if (totalRows === 0) {
-      return {
-        count: 0, totalUnitsSold: 0, totalRevenue: 0, totalCostOfSales: 0, grossMarginPct: 0,
-        avgWeeklyTotalStock: 0, periodTurnover: 0, annualizedTurnover: 0,
-        stockoutCount: 0, stockoutRate: 0, latestStockUnits: 0, latestStockVal: 0,
-        excessUnits: 0, excessValue: 0
-      };
-    }
+  function computeSummary(rows) {
+    let units = 0, rev = 0, cogs = 0, stockSum = 0, stockRows = 0, soRows = 0;
+    const wkStock = new Map();
+    const activeDates = new Set();
+    const activeStores = new Set();
 
-    const isExcludeMode = state.filters.stockTreatment === 'exclude';
-    const thresholdWeeks = state.filters.excessThresholdWeeks;
-
-    let totalUnitsSold = 0;
-    let totalRevenue = 0;
-    let totalCostOfSales = 0;
-
-    // Group rows by Date for weekly total stock computation
-    const weeklyStockMap = {};
-    let stockoutWeeksCount = 0;
-    let stockRowsCount = 0;
-
-    campaigns.forEach(r => {
-      totalUnitsSold += r.UnitsSold;
-      totalRevenue += r.Revenue;
-      totalCostOfSales += r.CostOfSales;
-
-      // In exclude mode, ignore imputed missing stock
-      if (isExcludeMode && r.IsImputed) {
-        // Excluded from stock KPIs
-      } else {
-        stockRowsCount++;
-        const sVal = r.UnitsInStock;
-        if (sVal === 0) stockoutWeeksCount++;
-        weeklyStockMap[r.Date] = (weeklyStockMap[r.Date] || 0) + sVal;
+    rows.forEach(r => {
+      units += r.UnitsSold;
+      rev += r.Revenue;
+      cogs += r.COGS;
+      activeDates.add(r.Date);
+      activeStores.add(r.StoreID);
+      const st = getStockVal(r);
+      if (st !== null) {
+        stockSum += st;
+        stockRows++;
+        if (st === 0) soRows++;
+        wkStock.set(r.Date, (wkStock.get(r.Date) || 0) + st);
       }
     });
 
-    const grossMarginPct = totalRevenue > 0 ? ((totalRevenue - totalCostOfSales) / totalRevenue) * 100 : 0;
-    const weeklyTotals = Object.values(weeklyStockMap);
-    const avgWeeklyTotalStock = weeklyTotals.length > 0 ? (weeklyTotals.reduce((a, b) => a + b, 0) / weeklyTotals.length) : 0;
+    const sortedDates = [...activeDates].sort();
+    const latestD = sortedDates[sortedDates.length - 1];
+    const last13 = new Set(sortedDates.slice(-13));
 
-    // Period Turnover & Annualized Turnover
-    const uniqueDates = Object.keys(weeklyStockMap);
-    const periodYears = Math.max(1, uniqueDates.length) / (365.25 / 7);
-    const periodTurnover = avgWeeklyTotalStock > 0 ? (totalUnitsSold / avgWeeklyTotalStock) : 0;
-    const annualizedTurnover = periodYears > 0 ? (periodTurnover / periodYears) : 0;
+    const avgWkNetworkStock = wkStock.size ? [...wkStock.values()].reduce((s, v) => s + v, 0) / wkStock.size : 0;
+    const turnover = safeDiv(units, avgWkNetworkStock);
+    const stockoutRate = safeDiv(soRows * 100, stockRows);
+    const marginPct = safeDiv((rev - cogs) * 100, rev);
 
-    // Stockout Rate
-    const stockoutRate = stockRowsCount > 0 ? (stockoutWeeksCount / stockRowsCount) * 100 : 0;
-
-    // Latest Week Snapshot
-    const latestDate = state.dates[state.dates.length - 1];
-    const latestRows = campaigns.filter(r => r.Date === latestDate);
-
-    let latestStockUnits = 0;
-    let latestStockVal = 0;
-    let excessUnits = 0;
-    let excessValue = 0;
-
-    latestRows.forEach(r => {
-      const sVal = (isExcludeMode && r.IsImputed) ? 0 : r.UnitsInStock;
-      latestStockUnits += sVal;
-      latestStockVal += sVal * r.UnitCost;
-
-      const threshold = thresholdWeeks * r.AvgWeeklySales13;
-      if (sVal > threshold) {
-        const ex = sVal - threshold;
-        excessUnits += ex;
-        excessValue += ex * r.UnitCost;
+    // Latest week stock & excess value at state.s6Threshold weeks
+    let latestUnits = 0, latestCost = 0;
+    const psLatest = new Map(), ps13 = new Map(), psCost = new Map();
+    rows.forEach(r => {
+      const st = getStockVal(r);
+      if (r.Date === latestD && st !== null) {
+        latestUnits += st;
+        latestCost += st * r.UnitCost;
+        const k = `${r.ProductID}|${r.StoreID}`;
+        psLatest.set(k, st);
+        psCost.set(k, r.UnitCost);
+      }
+      if (last13.has(r.Date)) {
+        const k = `${r.ProductID}|${r.StoreID}`;
+        ps13.set(k, (ps13.get(k) || 0) + r.UnitsSold / Math.max(1, last13.size));
       }
     });
 
-    return {
-      count: totalRows,
-      stockRowsCount,
-      totalUnitsSold,
-      totalRevenue,
-      totalCostOfSales,
-      grossMarginPct,
-      avgWeeklyTotalStock,
-      periodTurnover,
-      annualizedTurnover,
-      stockoutCount: stockoutWeeksCount,
-      stockoutRate,
-      latestDate,
-      latestStockUnits,
-      latestStockVal,
-      excessUnits,
-      excessValue
-    };
+    let excessUnits = 0, excessValue = 0;
+    psLatest.forEach((st, k) => {
+      const avg13 = ps13.get(k) || 0;
+      const ex = Math.max(0, Math.round(st - state.s6Threshold * avg13));
+      excessUnits += ex;
+      excessValue += ex * (psCost.get(k) || 0);
+    });
+
+    const capCeiling = [...activeStores].reduce((s, st) => s + (state.storeP95[st] || 0), 0);
+    return { units, rev, cogs, marginPct, turnover, stockoutRate, soRows, stockRows, latestUnits, latestCost, excessUnits, excessValue, latestD, capCeiling, sortedDates };
   }
 
-  function applyFiltersAndRender() {
-    if (!state.isReady) return;
-
-    const filtered = getFilteredRows();
-    const agg = computeAggregations(filtered);
-
-    // Update Counter & Active Filter Pills
-    updateFilterPills(filtered.length);
-
-    // Update Headline KPI Cards across deck
-    updateHeadlineKPIs(agg);
-
-    // Render Current Slide
-    renderSlideContent(state.currentSlide, filtered, agg);
-
-    // Log telemetry in Diagnostics
-    logDiagnostics(filtered.length, agg);
-  }
-
-  // =========================================================================
-  // SLICER BUILDER & INTERACTIVITY
-  // =========================================================================
-  function buildSlicersUI() {
-    // 1. Categories
-    const catContainer = document.getElementById('slicer-category-chips');
-    if (catContainer) {
-      catContainer.innerHTML = '';
-      const cats = ['Action Figures', 'Board Games', 'Dolls', 'Puzzles'];
-      cats.forEach(c => {
-        const chip = document.createElement('div');
-        chip.className = 'slicer-chip';
-        chip.dataset.val = c;
-        chip.innerHTML = `<span>${c}</span>`;
-        chip.addEventListener('click', () => {
-          if (state.filters.categories.has(c)) {
-            state.filters.categories.delete(c);
-            chip.classList.remove('active');
-          } else {
-            state.filters.categories.add(c);
-            chip.classList.add('active');
-          }
-          applyFiltersAndRender();
-        });
-        catContainer.appendChild(chip);
+  function buildSlicers() {
+    const rows = state.rows;
+    const renderChipSet = (elId, items, setRef, colorMap = null) => {
+      const el = document.getElementById(elId);
+      if (!el) return;
+      el.innerHTML = items.map(({ key, label, count }) => {
+        const active = setRef.has(key) ? 'active' : '';
+        const dot = colorMap && colorMap[key] ? `<span style="display:inline-block;width:7px;height:7px;border-radius:50%;background:${colorMap[key]};margin-right:4px;"></span>` : '';
+        return `<button class="chip ${active}" data-key="${key}">${dot}${label || key} <span style="opacity:0.65;">(${fmtNum(count)})</span></button>`;
+      }).join('');
+      el.querySelectorAll('.chip').forEach(btn => {
+        btn.onclick = () => {
+          const k = btn.dataset.key;
+          if (setRef.has(k)) setRef.delete(k); else setRef.add(k);
+          updateAll();
+        };
       });
-    }
-
-    // 2. Stores & Channels
-    const storeContainer = document.getElementById('slicer-store-chips');
-    if (storeContainer) {
-      storeContainer.innerHTML = '';
-      const stores = [
-        { id: 'Retail', label: 'All Retail' },
-        { id: 'Online', label: 'Online (ONL01)' },
-        { id: 'ST01', label: 'Store ST01' },
-        { id: 'ST02', label: 'Store ST02' },
-        { id: 'ST03', label: 'Store ST03' },
-        { id: 'ST04', label: 'Store ST04' }
-      ];
-      stores.forEach(s => {
-        const chip = document.createElement('div');
-        chip.className = 'slicer-chip';
-        chip.dataset.val = s.id;
-        chip.innerHTML = `<span>${s.label}</span>`;
-        chip.addEventListener('click', () => {
-          if (state.filters.stores.has(s.id)) {
-            state.filters.stores.delete(s.id);
-            chip.classList.remove('active');
-          } else {
-            state.filters.stores.add(s.id);
-            chip.classList.add('active');
-          }
-          applyFiltersAndRender();
-        });
-        storeContainer.appendChild(chip);
-      });
-    }
-
-    // 3. Seasons
-    const seasonContainer = document.getElementById('slicer-season-chips');
-    if (seasonContainer) {
-      seasonContainer.innerHTML = '';
-      const seasons = ['Diwali Season', 'Christmas & New Year', 'Summer Holidays', 'Raksha Bandhan', "Children's Day", 'School Reopening', 'Regular'];
-      seasons.forEach(s => {
-        const chip = document.createElement('div');
-        chip.className = 'slicer-chip';
-        chip.dataset.val = s;
-        chip.innerHTML = `<span>${s}</span>`;
-        chip.addEventListener('click', () => {
-          if (state.filters.seasons.has(s)) {
-            state.filters.seasons.delete(s);
-            chip.classList.remove('active');
-          } else {
-            state.filters.seasons.add(s);
-            chip.classList.add('active');
-          }
-          applyFiltersAndRender();
-        });
-        seasonContainer.appendChild(chip);
-      });
-    }
-
-    // 4. Years
-    const yearContainer = document.getElementById('slicer-year-chips');
-    if (yearContainer) {
-      yearContainer.innerHTML = '';
-      ['2023', '2024', '2025', '2026'].forEach(yr => {
-        const chip = document.createElement('div');
-        chip.className = 'slicer-chip';
-        chip.dataset.val = yr;
-        chip.innerHTML = `<span>${yr}</span>`;
-        chip.addEventListener('click', () => {
-          if (state.filters.years.has(yr)) {
-            state.filters.years.delete(yr);
-            chip.classList.remove('active');
-          } else {
-            state.filters.years.add(yr);
-            chip.classList.add('active');
-          }
-          applyFiltersAndRender();
-        });
-        yearContainer.appendChild(chip);
-      });
-    }
-
-    // 5. Product Classification
-    const classContainer = document.getElementById('slicer-class-chips');
-    if (classContainer) {
-      classContainer.innerHTML = '';
-      ['Healthy', 'Overstocked', 'Stockout-prone', 'Slow mover'].forEach(cls => {
-        const chip = document.createElement('div');
-        chip.className = 'slicer-chip';
-        chip.dataset.val = cls;
-        chip.innerHTML = `<span>${cls}</span>`;
-        chip.addEventListener('click', () => {
-          if (state.filters.classes.has(cls)) {
-            state.filters.classes.delete(cls);
-            chip.classList.remove('active');
-          } else {
-            state.filters.classes.add(cls);
-            chip.classList.add('active');
-          }
-          applyFiltersAndRender();
-        });
-        classContainer.appendChild(chip);
-      });
-    }
-
-    // Search input listener
-    const searchInput = document.getElementById('slicer-search');
-    if (searchInput) {
-      searchInput.addEventListener('input', debounce(e => {
-        state.filters.searchQuery = e.target.value.trim();
-        applyFiltersAndRender();
-      }, 200));
-    }
-
-    // Excess threshold slider
-    const excessSlider = document.getElementById('slicer-excess-threshold');
-    const excessValDisplay = document.getElementById('excess-threshold-val');
-    if (excessSlider && excessValDisplay) {
-      excessSlider.addEventListener('input', e => {
-        const val = parseInt(e.target.value, 10);
-        state.filters.excessThresholdWeeks = val;
-        excessValDisplay.textContent = `${val} Wks`;
-        applyFiltersAndRender();
-      });
-    }
-
-    // Reset All Button
-    const btnReset = document.getElementById('btn-reset-filters');
-    if (btnReset) {
-      btnReset.addEventListener('click', resetAllFilters);
-    }
-
-    // Missing Stock Toggle Switch Buttons
-    const btnInterp = document.getElementById('btn-treatment-interp');
-    const btnExclude = document.getElementById('btn-treatment-exclude');
-    if (btnInterp && btnExclude) {
-      btnInterp.addEventListener('click', () => {
-        state.filters.stockTreatment = 'interp';
-        btnInterp.classList.add('active');
-        btnExclude.classList.remove('active');
-        applyFiltersAndRender();
-      });
-      btnExclude.addEventListener('click', () => {
-        state.filters.stockTreatment = 'exclude';
-        btnExclude.classList.add('active');
-        btnInterp.classList.remove('active');
-        applyFiltersAndRender();
-      });
-    }
-  }
-
-  function resetAllFilters() {
-    state.filters.searchQuery = '';
-    state.filters.categories.clear();
-    state.filters.stores.clear();
-    state.filters.seasons.clear();
-    state.filters.years.clear();
-    state.filters.classes.clear();
-    state.filters.excessThresholdWeeks = 8;
-
-    const searchInput = document.getElementById('slicer-search');
-    if (searchInput) searchInput.value = '';
-
-    const excessSlider = document.getElementById('slicer-excess-threshold');
-    const excessValDisplay = document.getElementById('excess-threshold-val');
-    if (excessSlider) excessSlider.value = 8;
-    if (excessValDisplay) excessValDisplay.textContent = '8 Wks';
-
-    document.querySelectorAll('.slicer-chip.active').forEach(c => c.classList.remove('active'));
-
-    applyFiltersAndRender();
-  }
-
-  function updateFilterPills(filteredCount) {
-    const counterBadge = document.getElementById('active-filters-count');
-    if (counterBadge) {
-      counterBadge.textContent = `Showing ${formatNumber(filteredCount)} of ${formatNumber(state.cleanedRows.length)} rows`;
-    }
-
-    const container = document.getElementById('active-filters-chips');
-    if (!container) return;
-    container.innerHTML = '';
-
-    const addPill = (label, onRemove) => {
-      const pill = document.createElement('span');
-      pill.className = 'filter-pill';
-      pill.innerHTML = `<span>${label}</span><span class="remove-pill">&times;</span>`;
-      pill.querySelector('.remove-pill').addEventListener('click', onRemove);
-      container.appendChild(pill);
     };
 
-    if (state.filters.searchQuery) {
-      addPill(`Search: "${state.filters.searchQuery}"`, () => {
-        state.filters.searchQuery = '';
-        const el = document.getElementById('slicer-search');
-        if (el) el.value = '';
-        applyFiltersAndRender();
-      });
+    const countBy = fn => {
+      const m = new Map();
+      rows.forEach(r => { const k = fn(r); m.set(k, (m.get(k) || 0) + 1); });
+      return m;
+    };
+
+    const catC = countBy(r => r.Category);
+    renderChipSet('slicer-category', CAT_ORDER.map(k => ({ key: k, count: catC.get(k) || 0 })), state.filters.categories, CAT_COLORS);
+
+    const stC = countBy(r => r.StoreID);
+    renderChipSet('slicer-store', STORE_ORDER.map(k => ({ key: k, label: k === 'ONL01' ? 'ONL01 (Online)' : k, count: stC.get(k) || 0 })), state.filters.stores);
+
+    // Quick Channel toggle (Retail vs Online)
+    const chEl = document.getElementById('slicer-channel-quick');
+    if (chEl) {
+      const retailAll = ['ST01', 'ST02', 'ST03', 'ST04'];
+      const isOnline = state.filters.stores.size === 1 && state.filters.stores.has('ONL01');
+      const isRetail = retailAll.every(s => state.filters.stores.has(s)) && !state.filters.stores.has('ONL01');
+      chEl.innerHTML = `<button class="chip ${isRetail ? 'active' : ''}" id="ch-retail">Retail Only</button><button class="chip ${isOnline ? 'active' : ''}" id="ch-online">Online Only</button>`;
+      document.getElementById('ch-retail').onclick = () => {
+        state.filters.stores.clear();
+        if (!isRetail) retailAll.forEach(s => state.filters.stores.add(s));
+        updateAll();
+      };
+      document.getElementById('ch-online').onclick = () => {
+        state.filters.stores.clear();
+        if (!isOnline) state.filters.stores.add('ONL01');
+        updateAll();
+      };
     }
 
-    state.filters.categories.forEach(c => {
-      addPill(c, () => {
-        state.filters.categories.delete(c);
-        document.querySelectorAll(`.slicer-chip[data-val="${c}"]`).forEach(el => el.classList.remove('active'));
-        applyFiltersAndRender();
+    const seC = countBy(r => r.Season);
+    renderChipSet('slicer-season', SEASON_ORDER.map(k => ({ key: k, count: seC.get(k) || 0 })), state.filters.seasons);
+
+    const yrC = countBy(r => r.Year);
+    renderChipSet('slicer-year', [...yrC.keys()].sort().map(k => ({ key: k, count: yrC.get(k) || 0 })), state.filters.years);
+
+    const hlC = countBy(r => r.ProductHealth);
+    renderChipSet('slicer-health', HEALTH_ORDER.map(k => ({ key: k, count: hlC.get(k) || 0 })), state.filters.healths);
+
+    // Product select
+    const sel = document.getElementById('slicer-product-select');
+    if (sel && sel.options.length <= 1) {
+      [...state.productStats.values()].sort((a, b) => a.ProductName.localeCompare(b.ProductName)).forEach(p => {
+        const opt = document.createElement('option');
+        opt.value = p.ProductID;
+        opt.textContent = `${p.ProductName} (${p.ProductID})`;
+        sel.appendChild(opt);
       });
-    });
-
-    state.filters.stores.forEach(s => {
-      addPill(s, () => {
-        state.filters.stores.delete(s);
-        document.querySelectorAll(`.slicer-chip[data-val="${s}"]`).forEach(el => el.classList.remove('active'));
-        applyFiltersAndRender();
-      });
-    });
-
-    state.filters.seasons.forEach(s => {
-      addPill(s, () => {
-        state.filters.seasons.delete(s);
-        document.querySelectorAll(`.slicer-chip[data-val="${s}"]`).forEach(el => el.classList.remove('active'));
-        applyFiltersAndRender();
-      });
-    });
-
-    state.filters.years.forEach(yr => {
-      addPill(`Year ${yr}`, () => {
-        state.filters.years.delete(yr);
-        document.querySelectorAll(`.slicer-chip[data-val="${yr}"]`).forEach(el => el.classList.remove('active'));
-        applyFiltersAndRender();
-      });
-    });
-
-    if (state.filters.excessThresholdWeeks !== 8) {
-      addPill(`Excess &gt; ${state.filters.excessThresholdWeeks} Wks`, () => {
-        state.filters.excessThresholdWeeks = 8;
-        const slider = document.getElementById('slicer-excess-threshold');
-        if (slider) slider.value = 8;
-        applyFiltersAndRender();
-      });
-    }
-  }
-
-  // =========================================================================
-  // HEADLINE KPI UPDATE & SPARKLINE SERIES
-  // =========================================================================
-  function updateHeadlineKPIs(agg) {
-    // Slide 1 Frosted Cards
-    const s1Units = document.getElementById('s1-kpi-units');
-    const s1Rev = document.getElementById('s1-kpi-rev');
-    const s1Turnover = document.getElementById('s1-kpi-turnover');
-    const s1Stockout = document.getElementById('s1-kpi-stockout');
-    const s1Excess = document.getElementById('s1-kpi-excess');
-
-    if (s1Units) s1Units.textContent = formatNumber(agg.totalUnitsSold);
-    if (s1Rev) s1Rev.textContent = formatINR(agg.totalRevenue, true);
-    if (s1Turnover) s1Turnover.textContent = `${agg.annualizedTurnover.toFixed(2)}x`;
-    if (s1Stockout) s1Stockout.textContent = `${agg.stockoutRate.toFixed(2)}%`;
-    if (s1Excess) s1Excess.textContent = formatINR(agg.excessValue, true);
-
-    // Compute monthly aggregation series for sparklines
-    const monthMap = {};
-    state.cleanedRows.forEach(r => {
-      const m = r.Date.substring(0, 7);
-      if (!monthMap[m]) monthMap[m] = { units: 0, rev: 0, stock: 0, stockouts: 0, rows: 0 };
-      monthMap[m].units += r.UnitsSold;
-      monthMap[m].rev += r.Revenue;
-      monthMap[m].stock += r.UnitsInStock;
-      monthMap[m].rows++;
-      if (r.UnitsInStock === 0) monthMap[m].stockouts++;
-    });
-
-    const months = Object.keys(monthMap).sort();
-    const sparkUnits = months.map(m => monthMap[m].units);
-    const sparkRev = months.map(m => monthMap[m].rev);
-    const sparkTurnover = months.map(m => monthMap[m].stock > 0 ? (monthMap[m].units / (monthMap[m].stock / monthMap[m].rows)) : 0);
-    const sparkStockout = months.map(m => monthMap[m].rows > 0 ? (monthMap[m].stockouts / monthMap[m].rows) * 100 : 0);
-    const sparkExcess = months.map(m => monthMap[m].stock * 0.4);
-
-    renderSparkline('sparkline-units', sparkUnits, '#CBD5E1');
-    renderSparkline('sparkline-rev', sparkRev, '#10B981');
-    renderSparkline('sparkline-turnover', sparkTurnover, '#3B82F6');
-    renderSparkline('sparkline-stockout', sparkStockout, '#EF4444');
-    renderSparkline('sparkline-excess', sparkExcess, '#F59E0B');
-  }
-
-  // =========================================================================
-  // SAFE CHART RENDERER & ERROR BOUNDARIES
-  // =========================================================================
-  function safeRenderChart(domId, renderFn) {
-    const container = document.getElementById(domId);
-    if (!container) return;
-
-    // Check if container has valid dimensions
-    const rect = container.getBoundingClientRect();
-    if (rect.width === 0 || rect.height === 0) {
-      // Defer render until slide is displayed
-      return;
-    }
-
-    try {
-      let chart = echarts.getInstanceByDom(container);
-      if (!chart) {
-        chart = echarts.init(container, null, { renderer: 'canvas' });
-        state.charts[domId] = chart;
-
-        // Auto resize observer
-        if (!state.chartResizeObservers[domId]) {
-          const ro = new ResizeObserver(debounce(() => {
-            if (chart && !chart.isDisposed()) chart.resize();
-          }, 100));
-          ro.observe(container);
-          state.chartResizeObservers[domId] = ro;
-        }
+      const simSel = document.getElementById('sim-product');
+      if (simSel) {
+        [...state.productStats.values()].sort((a, b) => b.rev - a.rev).forEach(p => {
+          const opt = document.createElement('option');
+          opt.value = p.ProductID;
+          opt.textContent = `${p.ProductName} (${p.Category})`;
+          simSel.appendChild(opt);
+        });
       }
-
-      // Theme colors
-      const isDark = state.darkTheme;
-      const themeColors = {
-        text: isDark ? '#F8FAFC' : '#0F172A',
-        muted: isDark ? '#94A3B8' : '#64748B',
-        split: isDark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.06)',
-        bg: isDark ? '#131F37' : '#FFFFFF'
-      };
-
-      renderFn(chart, themeColors);
-    } catch (err) {
-      console.error(`ECharts render error on #${domId}:`, err);
-      container.innerHTML = `
-        <div class="chart-empty-state">
-          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#EF4444" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="8" x2="12" y2="12"></line><line x1="12" y1="16" x2="12.01" y2="16"></line></svg>
-          <span>Chart visualization paused: ${err.message || 'Data unavailable'}</span>
-        </div>
-      `;
     }
+    if (sel) sel.value = state.filters.productId;
   }
 
-  // =========================================================================
-  // SLIDE-BY-SLIDE CONTENT & VISUALIZATIONS
-  // =========================================================================
-  function renderSlideContent(index, rows, agg) {
-    switch (index) {
-      case 0: renderSlide1(rows, agg); break;
-      case 1: break; // Slide 2 is text & formulas
-      case 2: populateDataCleaningSlide(); break;
-      case 3: renderSlide4(rows, agg); break;
-      case 4: renderSlide5(rows, agg); break;
-      case 5: renderSlide6(rows, agg); break;
-      case 6: renderSlide7(rows, agg); break;
-      case 7: renderSlide8(rows, agg); break;
-      case 8: renderSlide9(rows, agg); break;
-      case 9: break; // Slide 10 is roadmap
-      case 10: break; // Slide 11 is methodology
-      case 11: renderSlide12(rows, agg); break;
-      case 12: renderSlide13(rows, agg); break;
-    }
-    updateSpeakerNotes(index, rows, agg);
-  }
-
-  // --- SLIDE 1: Executive Summary ---
-  function renderSlide1(rows, agg) {
-    // Semicircle Stockout Gauge
-    safeRenderChart('s1-chart-gauge', (chart, tc) => {
-      const stockoutVal = parseFloat(agg.stockoutRate.toFixed(2));
-      chart.setOption({
-        tooltip: { formatter: '{a} <br/>{b} : {c}%' },
-        series: [{
-          name: 'Stockout Rate',
-          type: 'gauge',
-          startAngle: 180,
-          endAngle: 0,
-          min: 0,
-          max: 20,
-          radius: '90%',
-          center: ['50%', '68%'],
-          splitNumber: 4,
-          axisLine: {
-            lineStyle: {
-              width: 14,
-              color: [
-                [0.25, '#10B981'], // Healthy (<5%)
-                [0.50, '#F59E0B'], // Moderate (5-10%)
-                [1.0, '#EF4444']   // Critical (>10%)
-              ]
-            }
-          },
-          pointer: { width: 4, length: '65%', itemStyle: { color: tc.text } },
-          axisTick: { distance: -16, length: 4, lineStyle: { color: tc.muted, width: 1 } },
-          splitLine: { distance: -18, length: 10, lineStyle: { color: tc.muted, width: 2 } },
-          axisLabel: { color: tc.muted, distance: -30, fontSize: 11, formatter: '{value}%' },
-          detail: {
-            valueAnimation: true,
-            formatter: '{value}%',
-            color: agg.stockoutRate <= 5 ? '#10B981' : '#EF4444',
-            fontSize: 22,
-            fontWeight: 'bold',
-            offsetCenter: [0, '-10%']
-          },
-          data: [{ value: stockoutVal, name: 'Stockout Rate' }],
-          title: { offsetCenter: [0, '22%'], fontSize: 11, color: tc.muted }
-        }]
-      });
-    });
-
-    // Donut Mix: Category Revenue vs Average Stock Share
-    safeRenderChart('s1-chart-mix', (chart, tc) => {
-      const cats = ['Action Figures', 'Board Games', 'Dolls', 'Puzzles'];
-      const dataRev = cats.map(c => {
-        const cRows = rows.filter(r => r.Category === c);
-        return {
-          name: c,
-          value: cRows.reduce((s, r) => s + r.Revenue, 0),
-          itemStyle: { color: CATEGORY_COLORS[c] }
-        };
-      });
-
-      const dataStock = cats.map(c => {
-        const cRows = rows.filter(r => r.Category === c);
-        return {
-          name: c,
-          value: cRows.reduce((s, r) => s + r.UnitsInStock, 0),
-          itemStyle: { color: CATEGORY_COLORS[c] }
-        };
-      });
-
-      chart.setOption({
-        tooltip: {
-          trigger: 'item',
-          formatter: p => `<strong>${p.seriesName}</strong><br>${p.data.name}: ${p.seriesIndex === 0 ? formatINR(p.value, true) : formatNumber(p.value) + ' Units'} (${p.percent}%)`
-        },
-        legend: { top: '0%', textStyle: { color: tc.text, fontSize: 11 } },
-        series: [
-          {
-            name: 'Revenue Share',
-            type: 'pie',
-            radius: ['30%', '52%'],
-            center: ['28%', '58%'],
-            padAngle: 2,
-            itemStyle: { borderRadius: 4 },
-            label: { formatter: '{b}\n{d}%', fontSize: 10.5, color: tc.text },
-            data: dataRev
-          },
-          {
-            name: 'Stock Volume Share',
-            type: 'pie',
-            radius: ['30%', '52%'],
-            center: ['72%', '58%'],
-            padAngle: 2,
-            itemStyle: { borderRadius: 4 },
-            label: { formatter: '{b}\n{d}%', fontSize: 10.5, color: tc.text },
-            data: dataStock
-          }
-        ]
-      });
+  function updateFilterBanner(filtered) {
+    document.getElementById('filter-counter').innerHTML = `Showing <strong>${fmtNum(filtered.length)}</strong> of ${fmtNum(state.rows.length)} records`;
+    const pills = [];
+    const f = state.filters;
+    f.categories.forEach(c => pills.push({ label: c, clear: () => f.categories.delete(c) }));
+    if (f.productId) pills.push({ label: state.productStats.get(f.productId)?.ProductName || f.productId, clear: () => { f.productId = ''; } });
+    if (f.productSearch) pills.push({ label: `"${f.productSearch}"`, clear: () => { f.productSearch = ''; document.getElementById('slicer-product-search').value = ''; } });
+    f.stores.forEach(s => pills.push({ label: s, clear: () => f.stores.delete(s) }));
+    f.seasons.forEach(s => pills.push({ label: s, clear: () => f.seasons.delete(s) }));
+    f.years.forEach(y => pills.push({ label: y, clear: () => f.years.delete(y) }));
+    f.healths.forEach(h => pills.push({ label: h, clear: () => f.healths.delete(h) }));
+    const el = document.getElementById('active-pills');
+    el.innerHTML = pills.map((p, i) => `<span class="active-pill" data-idx="${i}">${p.label} ×</span>`).join('');
+    el.querySelectorAll('.active-pill').forEach(sp => {
+      sp.onclick = () => { pills[Number(sp.dataset.idx)].clear(); updateAll(); };
     });
   }
 
-  // --- SLIDE 3: Data Cleaning Table Populate ---
-  function populateDataCleaningSlide() {
-    const tbody = document.getElementById('category-variants-tbody');
-    if (!tbody) return;
-
-    tbody.innerHTML = '';
-    const variants = Object.entries(state.categoryVariants);
-    if (variants.length === 0) {
-      tbody.innerHTML = '<tr><td colspan="4" style="text-align:center; color:#10B981;">No inconsistent variants detected. Standard format verified.</td></tr>';
-      return;
-    }
-
-    variants.forEach(([v, item]) => {
-      const tr = document.createElement('tr');
-      tr.innerHTML = `
-        <td><code>"${v}"</code></td>
-        <td><span class="category-pill ${getCatPillClass(item.std)}">${item.std}</span></td>
-        <td><strong>${formatNumber(item.count)}</strong> rows</td>
-        <td><span class="status-badge healthy">Trimmed & Mapped</span></td>
-      `;
-      tbody.appendChild(tr);
+  function applyExplainMode() {
+    const btn = document.getElementById('btn-explain');
+    btn.textContent = `Explain Simply: ${state.explainSimply ? 'ON' : 'OFF'}`;
+    btn.classList.toggle('active-green', state.explainSimply);
+    document.querySelectorAll('[data-jargon]').forEach(el => {
+      const k = el.getAttribute('data-jargon');
+      if (JARGON[k]) el.textContent = state.explainSimply ? JARGON[k].plain : JARGON[k].tech;
     });
   }
 
-  function getCatPillClass(cat) {
-    if (cat === 'Action Figures') return 'cat-af';
-    if (cat === 'Puzzles') return 'cat-pz';
-    if (cat === 'Dolls') return 'cat-dl';
-    return 'cat-bg';
+  function renderSlide2(rows, s) {
+    const kpiGrid = document.getElementById('s2-kpi-grid');
+    const wkMap = new Map();
+    rows.forEach(r => wkMap.set(r.Date, (wkMap.get(r.Date) || 0) + r.UnitsSold));
+    const sparkVals = [...wkMap.entries()].sort((a, b) => a[0].localeCompare(b[0])).slice(-20).map(x => x[1]);
+    const sparkSvg = vals => {
+      if (vals.length < 2) return '';
+      const mn = Math.min(...vals), mx = Math.max(...vals), rng = mx - mn || 1;
+      const pts = vals.map((v, i) => `${(i / (vals.length - 1)) * 100},${24 - ((v - mn) / rng) * 20}`).join(' ');
+      return `<svg width="100%" height="26" viewBox="0 0 100 26" preserveAspectRatio="none"><polyline fill="none" stroke="#6D28D9" stroke-width="2" points="${pts}"/></svg>`;
+    };
+
+    const cards = [
+      { lbl: 'Total Units Sold', val: fmtNum(s.units), sub: `Across ${s.sortedDates.length} weeks`, tip: 'Total units sold across filtered rows.' },
+      { lbl: 'Total Revenue', val: fmtINR(s.rev, true), sub: `Exact: ${fmtINR(s.rev)}`, tip: `Gross margin: ${fmtPct(s.marginPct)}` },
+      { lbl: state.explainSimply ? 'How Fast Stock Sells' : 'Turnover Rate', val: s.turnover ? `${s.turnover.toFixed(1)}×` : 'n/a', sub: '3-yr units / avg stock', tip: 'Total units sold divided by average weekly network stock.' },
+      { lbl: state.explainSimply ? 'Empty-Shelf Rate' : 'Stockout Rate', val: fmtPct(s.stockoutRate, 2), sub: `${fmtNum(s.soRows)} empty store-wks`, tip: 'Target is under 5.0%.' },
+      { lbl: state.explainSimply ? 'Cash in Extra Stock' : 'Excess Stock Value', val: fmtINR(s.excessValue, true), sub: `Above ${state.s6Threshold}-wk cover (${fmtNum(s.excessUnits)} u)`, tip: `Latest stock value at cost: ${fmtINR(s.latestCost)}` }
+    ];
+    kpiGrid.innerHTML = cards.map(c => `<div class="kpi-card" title="${c.tip}"><span class="kpi-label">${c.lbl}</span><span class="kpi-value">${c.val}</span><span class="kpi-sub">${c.sub}</span>${sparkSvg(sparkVals)}</div>`).join('');
+
+    renderChart('s2-gauge', tc => ({
+      series: [{
+        type: 'gauge', startAngle: 180, endAngle: 0, min: 0, max: 15, splitNumber: 5,
+        axisLine: { lineStyle: { width: 18, color: [[5 / 15, '#059669'], [8 / 15, '#D97706'], [1, '#DC2626']] } },
+        pointer: { itemStyle: { color: '#0F172A' } },
+        axisTick: { show: false }, splitLine: { length: 12, lineStyle: { color: '#FFF', width: 2 } },
+        axisLabel: { color: tc.text, fontSize: 11, distance: 22, formatter: v => `${v}%` },
+        detail: { valueAnimation: true, formatter: v => `${v.toFixed(2)}%`, color: tc.title, fontSize: 22, fontWeight: 800, offsetCenter: [0, '18%'] },
+        data: [{ value: s.stockoutRate ? Number(s.stockoutRate.toFixed(2)) : 0, name: 'Target < 5%' }],
+        title: { offsetCenter: [0, '42%'], fontSize: 12, color: tc.text }
+      }]
+    }), s.stockRows > 0);
+
+    document.getElementById('s2-findings').innerHTML = `
+      <li><strong>Revenue &amp; Volume:</strong> ToyJoy sold <strong>${fmtNum(s.units)}</strong> units generating <strong>${fmtINR(s.rev, true)}</strong> (${fmtPct(s.marginPct)} gross margin).</li>
+      <li><strong>Empty Shelves Above Target:</strong> Stock hit zero in <strong>${fmtPct(s.stockoutRate, 2)}</strong> of store-weeks (${fmtNum(s.soRows)} times), well above the 5% target.</li>
+      <li><strong>Cash Stuck in Slow Toys:</strong> Latest stock holds <strong>${fmtINR(s.latestCost, true)}</strong> (${fmtNum(s.latestUnits)} units), with <strong>${fmtINR(s.excessValue, true)}</strong> sitting above ${state.s6Threshold} weeks of cover.</li>
+      <li><strong>Peak Timing Gap:</strong> Diwali and Christmas multiply weekly demand, yet shelves frequently empty mid-festival instead of building buffer 3–4 weeks early.</li>`;
   }
 
-  // --- SLIDE 4: Executive Performance Dashboard ---
-  function renderSlide4(rows, agg) {
-    // Monthly Units Sold & Revenue Trend
-    safeRenderChart('s4-chart-sales-trend', (chart, tc) => {
-      const monthlyData = {};
-      rows.forEach(r => {
-        const m = r.Date.substring(0, 7);
-        if (!monthlyData[m]) monthlyData[m] = { units: 0, rev: 0 };
-        monthlyData[m].units += r.UnitsSold;
-        monthlyData[m].rev += r.Revenue;
-      });
+  function renderSlide3() {
+    document.getElementById('s3-scorecard').innerHTML = `
+      <div class="kpi-card"><span class="kpi-label">Total Weekly Rows</span><span class="kpi-value">18,840</span><span class="kpi-sub">24 toys × 5 stores × 157 wks</span></div>
+      <div class="kpi-card"><span class="kpi-label">Date Range</span><span class="kpi-value" style="font-size:18px;">Nov 2023 – Nov 2026</span><span class="kpi-sub">2023-11-26 to 2026-11-22</span></div>
+      <div class="kpi-card"><span class="kpi-label">Category Typos Fixed</span><span class="kpi-value">1,318</span><span class="kpi-sub">Standardized to 4 categories</span></div>
+      <div class="kpi-card"><span class="kpi-label">Blank Stock Rows</span><span class="kpi-value">${fmtNum(state.blankStockCount)}</span><span class="kpi-sub">Mode: ${state.filters.stockTreatment === 'interp' ? 'Interpolated' : 'Excluded'}</span></div>`;
 
-      const months = Object.keys(monthlyData).sort();
-      const units = months.map(m => monthlyData[m].units);
-      const revLakhs = months.map(m => (monthlyData[m].rev / 1e5).toFixed(1));
-
-      chart.setOption({
-        tooltip: {
-          trigger: 'axis',
-          axisPointer: { type: 'cross' }
-        },
-        legend: { top: '0%', textStyle: { color: tc.text, fontSize: 11 } },
-        grid: { left: '3%', right: '4%', bottom: '10%', top: '15%', containLabel: true },
-        xAxis: {
-          type: 'category',
-          data: months,
-          axisLabel: { color: tc.muted, fontSize: 10, rotate: 30 }
-        },
-        yAxis: [
-          {
-            type: 'value',
-            name: 'Units Sold',
-            axisLabel: { color: tc.muted, fontSize: 10 },
-            splitLine: { lineStyle: { color: tc.split } }
-          },
-          {
-            type: 'value',
-            name: 'Revenue (₹L)',
-            axisLabel: { color: tc.muted, fontSize: 10 },
-            splitLine: { show: false }
-          }
-        ],
-        series: [
-          {
-            name: 'Units Sold',
-            type: 'bar',
-            data: units,
-            itemStyle: { color: '#7C3AED', borderRadius: [4, 4, 0, 0] }
-          },
-          {
-            name: 'Revenue (₹L)',
-            type: 'line',
-            yAxisIndex: 1,
-            data: revLakhs,
-            smooth: true,
-            lineStyle: { width: 3, color: '#10B981' },
-            itemStyle: { color: '#10B981' }
-          }
-        ]
-      });
-    });
-
-    // Inventory Value Trend vs Units Sold
-    safeRenderChart('s4-chart-inv-trend', (chart, tc) => {
-      const monthlyStock = {};
-      rows.forEach(r => {
-        const m = r.Date.substring(0, 7);
-        if (!monthlyStock[m]) monthlyStock[m] = { stockVal: 0, count: 0, unitsSold: 0 };
-        monthlyStock[m].stockVal += r.UnitsInStock * r.UnitCost;
-        monthlyStock[m].unitsSold += r.UnitsSold;
-        monthlyStock[m].count++;
-      });
-
-      const months = Object.keys(monthlyStock).sort();
-      const avgStockValLakhs = months.map(m => ((monthlyStock[m].stockVal / monthlyStock[m].count) * 120 / 1e5).toFixed(1));
-      const unitsSold = months.map(m => monthlyStock[m].unitsSold);
-
-      chart.setOption({
-        tooltip: { trigger: 'axis' },
-        legend: { top: '0%', textStyle: { color: tc.text, fontSize: 11 } },
-        grid: { left: '3%', right: '4%', bottom: '10%', top: '15%', containLabel: true },
-        xAxis: { type: 'category', data: months, axisLabel: { color: tc.muted, fontSize: 10, rotate: 30 } },
-        yAxis: [
-          { type: 'value', name: 'Avg Stock Value (₹L)', splitLine: { lineStyle: { color: tc.split } }, axisLabel: { color: tc.muted } },
-          { type: 'value', name: 'Units Sold', splitLine: { show: false }, axisLabel: { color: tc.muted } }
-        ],
-        series: [
-          {
-            name: 'Avg Stock Value (₹L)',
-            type: 'line',
-            data: avgStockValLakhs,
-            smooth: true,
-            areaStyle: { color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [{ offset: 0, color: 'rgba(245, 158, 11, 0.3)' }, { offset: 1, color: 'transparent' }]) },
-            lineStyle: { width: 2.5, color: '#F59E0B' },
-            itemStyle: { color: '#F59E0B' }
-          },
-          {
-            name: 'Units Sold',
-            type: 'bar',
-            yAxisIndex: 1,
-            data: unitsSold,
-            itemStyle: { color: 'rgba(124, 58, 237, 0.4)', borderRadius: [3, 3, 0, 0] }
-          }
-        ]
-      });
-    });
-
-    // Donut: Category Revenue Share
-    safeRenderChart('s4-chart-cat-donut', (chart, tc) => {
-      const catRev = ['Action Figures', 'Board Games', 'Dolls', 'Puzzles'].map(c => ({
-        name: c,
-        value: rows.filter(r => r.Category === c).reduce((s, r) => s + r.Revenue, 0),
-        itemStyle: { color: CATEGORY_COLORS[c] }
-      }));
-
-      chart.setOption({
-        tooltip: { trigger: 'item', formatter: p => `${p.name}: ${formatINR(p.value, true)} (${p.percent}%)` },
-        series: [{
-          name: 'Category Revenue',
-          type: 'pie',
-          radius: ['45%', '75%'],
-          center: ['50%', '50%'],
-          itemStyle: { borderRadius: 4, borderColor: tc.bg, borderWidth: 2 },
-          label: { formatter: '{b}\n{d}%', fontSize: 11, color: tc.text },
-          data: catRev
-        }]
-      });
-    });
-
-    // Store & Channel Revenue Bar
-    safeRenderChart('s4-chart-store-bar', (chart, tc) => {
-      const stores = ['ONL01', 'ST01', 'ST02', 'ST03', 'ST04'];
-      const storeRev = stores.map(s => {
-        const sRows = rows.filter(r => r.StoreID === s);
-        return {
-          name: s === 'ONL01' ? 'Online (ONL01)' : `Store ${s}`,
-          revLakhs: (sRows.reduce((sum, r) => sum + r.Revenue, 0) / 1e5).toFixed(1)
-        };
-      });
-
-      chart.setOption({
-        tooltip: { trigger: 'axis', formatter: p => `${p[0].name}: ₹${p[0].value} Lakhs` },
-        grid: { left: '3%', right: '4%', bottom: '5%', top: '10%', containLabel: true },
-        xAxis: { type: 'category', data: storeRev.map(d => d.name), axisLabel: { color: tc.muted, fontSize: 10 } },
-        yAxis: { type: 'value', name: 'Revenue (₹L)', splitLine: { lineStyle: { color: tc.split } }, axisLabel: { color: tc.muted } },
-        series: [{
-          type: 'bar',
-          data: storeRev.map(d => d.revLakhs),
-          itemStyle: {
-            color: p => p.dataIndex === 0 ? '#3B82F6' : '#7C3AED',
-            borderRadius: [4, 4, 0, 0]
-          },
-          label: { show: true, position: 'top', formatter: '₹{c}L', fontSize: 10, color: tc.text }
-        }]
-      });
-    });
+    const cols = [
+      ['ProductID', 'String', 'Unique product code (note: listed twice in brief table as a typo)', 'Groups store rows per toy'],
+      ['ProductName', 'String', 'Toy name (24 unique products)', 'Identifies winners & slow movers'],
+      ['Category', 'String', 'Action Figures, Puzzles, Dolls, Board Games', 'Enables category budget & space caps'],
+      ['StoreID', 'String', 'ST01–ST04 (Retail) and ONL01 (Online)', 'Compares store vs online speed'],
+      ['Date', 'DateTime', 'Week-ending date (157 weeks)', 'Tracks trends & seasonal peaks'],
+      ['UnitsSold', 'Integer', 'Units sold that week', 'Measures real customer demand'],
+      ['UnitsInStock', 'Integer', 'Ending stock on hand (753 blanks)', 'Detects stockouts & overstock'],
+      ['UnitCost', 'Float', 'Cost per unit in INR', 'Values cash tied up in storage'],
+      ['UnitPrice', 'Float', 'Selling price per unit in INR', 'Computes revenue & gross margin'],
+      ['Season', 'String', 'Regular or festival/holiday period', 'Guides pre-peak stock builds']
+    ];
+    document.getElementById('s3-dict-body').innerHTML = cols.map(c => `<tr><td><strong>${c[0]}</strong></td><td>${c[1]}</td><td>${c[2]}</td><td>${c[3]}</td></tr>`).join('');
+    document.getElementById('s3-cat-body').innerHTML = state.catVariants.map(v => `<tr><td><code>${v.rawLabel}</code></td><td>${v.std}</td><td>${fmtNum(v.count)}</td></tr>`).join('');
+    document.getElementById('s3-derived-note').innerHTML = `<strong>Derived Fields <span class="derived-pill">derived</span>:</strong> Channel (Retail vs Online), Revenue, Cost of Sales, Gross Margin %, Inventory Value at Cost, Weeks of Cover, Excess Units, Excess Inventory Value, Stockout Flag, Seasonal Index, Product Health Class.`;
   }
 
-  // --- SLIDE 5: Product Performance & Pareto ---
-  let top10Mode = 'rev'; // 'rev' | 'units'
-
-  function renderSlide5(rows, agg) {
-    // Top 10 Product Ranking Bar
-    safeRenderChart('s5-chart-ranking', (chart, tc) => {
-      const prodStats = {};
-      rows.forEach(r => {
-        if (!prodStats[r.ProductID]) {
-          prodStats[r.ProductID] = { id: r.ProductID, name: r.ProductName, cat: r.Category, units: 0, rev: 0 };
-        }
-        prodStats[r.ProductID].units += r.UnitsSold;
-        prodStats[r.ProductID].rev += r.Revenue;
-      });
-
-      const list = Object.values(prodStats);
-      list.sort((a, b) => top10Mode === 'rev' ? (b.rev - a.rev) : (b.units - a.units));
-      const top10 = list.slice(0, 10).reverse();
-
-      chart.setOption({
-        tooltip: {
-          trigger: 'axis',
-          formatter: p => `<strong>${p[0].name}</strong><br>${top10Mode === 'rev' ? 'Revenue: ' + formatINR(p[0].value) : 'Units Sold: ' + formatNumber(p[0].value)}`
-        },
-        grid: { left: '3%', right: '8%', bottom: '5%', top: '5%', containLabel: true },
-        xAxis: {
-          type: 'value',
-          axisLabel: { color: tc.muted, formatter: v => top10Mode === 'rev' ? `₹${(v/1e5).toFixed(0)}L` : formatNumber(v) },
-          splitLine: { lineStyle: { color: tc.split } }
-        },
-        yAxis: {
-          type: 'category',
-          data: top10.map(d => d.name),
-          axisLabel: { color: tc.text, fontSize: 11, width: 140, overflow: 'truncate' }
-        },
-        series: [{
-          type: 'bar',
-          data: top10.map(d => top10Mode === 'rev' ? d.rev : d.units),
-          itemStyle: {
-            color: p => CATEGORY_COLORS[top10[p.dataIndex].cat] || '#7C3AED',
-            borderRadius: [0, 4, 4, 0]
-          },
-          label: {
-            show: true,
-            position: 'right',
-            formatter: p => top10Mode === 'rev' ? `₹${(p.value/1e5).toFixed(1)}L` : formatNumber(p.value),
-            fontSize: 10,
-            color: tc.text
-          }
-        }]
-      });
-    });
-
-    // Pareto Cumulative Curve
-    safeRenderChart('s5-chart-pareto', (chart, tc) => {
-      const prodStats = {};
-      let totalRev = 0;
-      rows.forEach(r => {
-        if (!prodStats[r.ProductID]) prodStats[r.ProductID] = { id: r.ProductID, name: r.ProductName, rev: 0 };
-        prodStats[r.ProductID].rev += r.Revenue;
-        totalRev += r.Revenue;
-      });
-
-      const sorted = Object.values(prodStats).sort((a, b) => b.rev - a.rev);
-      let running = 0;
-      const paretoData = sorted.map(d => {
-        running += d.rev;
-        return {
-          name: d.name,
-          revLakhs: (d.rev / 1e5).toFixed(1),
-          cumPct: totalRev > 0 ? ((running / totalRev) * 100).toFixed(1) : 0
-        };
-      });
-
-      chart.setOption({
-        tooltip: { trigger: 'axis' },
-        grid: { left: '3%', right: '4%', bottom: '15%', top: '10%', containLabel: true },
-        xAxis: {
-          type: 'category',
-          data: paretoData.map(d => d.name),
-          axisLabel: { color: tc.muted, fontSize: 9.5, rotate: 45, width: 70, overflow: 'truncate' }
-        },
-        yAxis: [
-          { type: 'value', name: 'Revenue (₹L)', splitLine: { lineStyle: { color: tc.split } }, axisLabel: { color: tc.muted } },
-          { type: 'value', name: 'Cumulative %', max: 100, axisLabel: { formatter: '{value}%', color: tc.muted }, splitLine: { show: false } }
-        ],
-        series: [
-          {
-            name: 'Revenue (₹L)',
-            type: 'bar',
-            data: paretoData.map(d => d.revLakhs),
-            itemStyle: { color: '#7C3AED', borderRadius: [3, 3, 0, 0] }
-          },
-          {
-            name: 'Cumulative %',
-            type: 'line',
-            yAxisIndex: 1,
-            data: paretoData.map(d => d.cumPct),
-            smooth: true,
-            lineStyle: { width: 2.5, color: '#EF4444' },
-            itemStyle: { color: '#EF4444' },
-            markLine: {
-              data: [{ yAxis: 80, name: '80% Benchmark', lineStyle: { color: '#F59E0B', type: 'dashed' } }]
-            }
-          }
-        ]
-      });
-    });
-
-    // Populate Slide 5 Product Table
-    populateProductSummaryTable(rows);
-
-    // Toggle button events
-    const btnRev = document.getElementById('btn-top10-rev');
-    const btnUnits = document.getElementById('btn-top10-units');
-    if (btnRev && btnUnits) {
-      btnRev.onclick = () => {
-        top10Mode = 'rev';
-        btnRev.classList.add('active');
-        btnUnits.classList.remove('active');
-        renderSlide5(rows, agg);
-      };
-      btnUnits.onclick = () => {
-        top10Mode = 'units';
-        btnUnits.classList.add('active');
-        btnRev.classList.remove('active');
-        renderSlide5(rows, agg);
-      };
-    }
-  }
-
-  function populateProductSummaryTable(rows) {
-    const tbody = document.getElementById('product-summary-tbody');
-    if (!tbody) return;
-    tbody.innerHTML = '';
-
-    const prodStats = {};
+  function renderSlide4(rows, s) {
+    const bucketMap = new Map();
     rows.forEach(r => {
-      const pid = r.ProductID;
-      if (!prodStats[pid]) {
-        prodStats[pid] = {
-          id: pid, name: r.ProductName, cat: r.Category, cost: r.UnitCost, price: r.UnitPrice,
-          units: 0, rev: 0, stockSum: 0, stockRows: 0, stockouts: 0, latestStock: 0, avgSales13: 0
-        };
-      }
-      prodStats[pid].units += r.UnitsSold;
-      prodStats[pid].rev += r.Revenue;
-      prodStats[pid].stockSum += r.UnitsInStock;
-      prodStats[pid].stockRows++;
-      if (r.UnitsInStock === 0) prodStats[pid].stockouts++;
-      prodStats[pid].avgSales13 = r.AvgWeeklySales13;
-      prodStats[pid].latestStock = r.UnitsInStock;
+      const k = state.s4Freq === 'monthly' ? r.Month : r.Date;
+      if (!bucketMap.has(k)) bucketMap.set(k, { units: 0, rev: 0, stock: 0, stockN: 0 });
+      const b = bucketMap.get(k);
+      b.units += r.UnitsSold;
+      b.rev += r.Revenue;
+      const st = getStockVal(r);
+      if (st !== null) { b.stock += st; b.stockN++; }
+    });
+    const keys = [...bucketMap.keys()].sort();
+    const uArr = keys.map(k => bucketMap.get(k).units);
+    const rArr = keys.map(k => Math.round(bucketMap.get(k).rev));
+    const stArr = keys.map(k => {
+      const b = bucketMap.get(k);
+      return state.s4Freq === 'monthly' ? Math.round(safeDiv(b.stock, b.stockN / Math.max(1, rows.length / state.allDates.length)) || 0) : b.stock;
     });
 
-    const list = Object.values(prodStats);
-    list.sort((a, b) => b.rev - a.rev);
-
-    list.forEach(p => {
-      const distinctWeeks = Math.max(1, state.dates.length);
-      const avgStock = p.stockSum / distinctWeeks;
-      const turnover = avgStock > 0 ? ((p.units / avgStock) / 3.011) : 0;
-      const stockoutPct = p.stockRows > 0 ? (p.stockouts / p.stockRows) * 100 : 0;
-      const woc = p.avgSales13 > 0 ? (p.latestStock / p.avgSales13) : 0;
-      const marginPct = p.price > 0 ? ((p.price - p.cost) / p.price) * 100 : 0;
-
-      // Class
-      let status = 'Healthy';
-      if (woc > 10 && turnover < 6.0) status = 'Overstocked';
-      else if (stockoutPct > 8.5 && p.units > 7000) status = 'Stockout-prone';
-      else if (p.units < 4500 && woc >= 4) status = 'Slow mover';
-
-      const tr = document.createElement('tr');
-      tr.innerHTML = `
-        <td><strong>${p.id}</strong></td>
-        <td>${p.name}</td>
-        <td><span class="category-pill ${getCatPillClass(p.cat)}">${p.cat}</span></td>
-        <td>${formatNumber(p.units)}</td>
-        <td>${formatINR(p.rev, true)}</td>
-        <td>${marginPct.toFixed(1)}%</td>
-        <td>${turnover.toFixed(1)}x</td>
-        <td><span style="color:${stockoutPct > 8 ? '#EF4444' : '#10B981'}; font-weight:600;">${stockoutPct.toFixed(1)}%</span></td>
-        <td>${woc.toFixed(1)} wks</td>
-        <td><span class="status-badge ${status.toLowerCase().replace(' ', '-')}">${status}</span></td>
-      `;
-      tr.style.cursor = 'pointer';
-      tr.onclick = () => {
-        state.filters.searchQuery = p.id;
-        const sInput = document.getElementById('slicer-search');
-        if (sInput) sInput.value = p.id;
-        applyFiltersAndRender();
-      };
-      tbody.appendChild(tr);
-    });
-  }
-
-  // --- SLIDE 6: Overstock & Capital Tied Up ---
-  function renderSlide6(rows, agg) {
-    // Treemap of Tied-up Capital
-    safeRenderChart('s6-chart-treemap', (chart, tc) => {
-      const catProductMap = {};
-      const latestDate = state.dates[state.dates.length - 1];
-      const latestRows = rows.filter(r => r.Date === latestDate);
-
-      latestRows.forEach(r => {
-        if (!catProductMap[r.Category]) catProductMap[r.Category] = {};
-        const threshold = state.filters.excessThresholdWeeks * r.AvgWeeklySales13;
-        const exUnits = Math.max(0, r.UnitsInStock - threshold);
-        const exVal = exUnits * r.UnitCost;
-
-        if (!catProductMap[r.Category][r.ProductName]) {
-          catProductMap[r.Category][r.ProductName] = 0;
-        }
-        catProductMap[r.Category][r.ProductName] += exVal;
-      });
-
-      const treeData = Object.keys(catProductMap).map(cat => ({
-        name: cat,
-        itemStyle: { color: CATEGORY_COLORS[cat] },
-        children: Object.entries(catProductMap[cat]).map(([pname, val]) => ({
-          name: pname,
-          value: Math.round(val)
-        }))
-      }));
-
-      chart.setOption({
-        tooltip: { formatter: p => `<strong>${p.name}</strong><br>Excess Capital: ${formatINR(p.value)}` },
-        series: [{
-          type: 'treemap',
-          data: treeData,
-          leafDepth: 1,
-          roam: false,
-          label: { show: true, formatter: '{b}\n{c}' },
-          breadcrumb: { show: false }
-        }]
-      });
-    });
-
-    // 4-Quadrant Scatter Plot: Turnover vs Weeks of Cover
-    safeRenderChart('s6-chart-quadrant', (chart, tc) => {
-      const prodMap = {};
-      rows.forEach(r => {
-        const pid = r.ProductID;
-        if (!prodMap[pid]) prodMap[pid] = { name: r.ProductName, cat: r.Category, units: 0, stockSum: 0, rows: 0, latestStock: 0, avgSales13: 0 };
-        prodMap[pid].units += r.UnitsSold;
-        prodMap[pid].stockSum += r.UnitsInStock;
-        prodMap[pid].rows++;
-        prodMap[pid].latestStock = r.UnitsInStock;
-        prodMap[pid].avgSales13 = r.AvgWeeklySales13;
-      });
-
-      const distinctWeeks = Math.max(1, state.dates.length);
-      const scatterData = Object.values(prodMap).map(p => {
-        const avgStock = p.stockSum / distinctWeeks;
-        const turnover = avgStock > 0 ? ((p.units / avgStock) / 3.011) : 0;
-        const woc = p.avgSales13 > 0 ? (p.latestStock / p.avgSales13) : 0;
-        return [
-          parseFloat(turnover.toFixed(2)),
-          parseFloat(woc.toFixed(1)),
-          p.name,
-          p.cat
-        ];
-      });
-
-      chart.setOption({
-        tooltip: {
-          formatter: p => `<strong>${p.value[2]}</strong> (${p.value[3]})<br>Annualized Turnover: ${p.value[0]}x<br>Weeks of Cover: ${p.value[1]} Wks`
-        },
-        grid: { left: '4%', right: '8%', bottom: '10%', top: '10%', containLabel: true },
-        xAxis: {
-          type: 'value',
-          name: 'Annualized Turnover (x)',
-          splitLine: { lineStyle: { color: tc.split } },
-          axisLabel: { color: tc.muted }
-        },
-        yAxis: {
-          type: 'value',
-          name: 'Weeks of Cover (WOC)',
-          splitLine: { lineStyle: { color: tc.split } },
-          axisLabel: { color: tc.muted }
-        },
-        series: [{
-          type: 'scatter',
-          symbolSize: 18,
-          data: scatterData,
-          itemStyle: {
-            color: p => CATEGORY_COLORS[p.value[3]] || '#7C3AED',
-            opacity: 0.85
-          },
-          markLine: {
-            lineStyle: { type: 'dashed', color: tc.muted },
-            data: [
-              { xAxis: 25.0, name: 'Turnover Midpoint (25x)' },
-              { yAxis: 8.0, name: '8-Wk Excess Boundary' }
-            ]
-          }
-        }]
-      });
-    });
-
-    // Weekly Total Stock vs Capacity Proxy Line
-    safeRenderChart('s6-chart-capacity', (chart, tc) => {
-      const weeklyStock = {};
-      rows.forEach(r => {
-        weeklyStock[r.Date] = (weeklyStock[r.Date] || 0) + r.UnitsInStock;
-      });
-
-      const dates = Object.keys(weeklyStock).sort();
-      const stockVals = dates.map(d => weeklyStock[d]);
-
-      chart.setOption({
-        tooltip: { trigger: 'axis' },
-        grid: { left: '3%', right: '4%', bottom: '10%', top: '15%', containLabel: true },
-        xAxis: { type: 'category', data: dates, axisLabel: { color: tc.muted, fontSize: 10, rotate: 30 } },
-        yAxis: { type: 'value', name: 'Total Stock Units', splitLine: { lineStyle: { color: tc.split } }, axisLabel: { color: tc.muted } },
-        series: [{
-          name: 'Total Units in Stock',
-          type: 'line',
-          data: stockVals,
-          smooth: true,
-          lineStyle: { width: 2, color: '#3B82F6' },
-          itemStyle: { color: '#3B82F6' },
-          markLine: {
-            data: [{
-              yAxis: 7850,
-              name: '95th Percentile Capacity Proxy',
-              lineStyle: { color: '#EF4444', width: 2, type: 'dashed' },
-              label: { formatter: 'Cap Proxy: 7,850 Units', position: 'insideEndTop', color: '#EF4444' }
-            }]
-          }
-        }]
-      });
-    });
-  }
-
-  // --- SLIDE 7: Stockouts & Lost Sales Risk ---
-  function renderSlide7(rows, agg) {
-    // Stockout Rate by Category & Store Bar
-    safeRenderChart('s7-chart-stockout-bar', (chart, tc) => {
-      const cats = ['Action Figures', 'Board Games', 'Dolls', 'Puzzles'];
-      const stores = ['ONL01', 'ST01', 'ST02', 'ST03', 'ST04'];
-
-      const seriesList = stores.map(st => {
-        const vals = cats.map(c => {
-          const matched = rows.filter(r => r.Category === c && r.StoreID === st);
-          const outs = matched.filter(r => r.UnitsInStock === 0).length;
-          return matched.length > 0 ? parseFloat(((outs / matched.length) * 100).toFixed(1)) : 0;
-        });
-        return {
-          name: st === 'ONL01' ? 'Online' : st,
-          type: 'bar',
-          data: vals
-        };
-      });
-
-      chart.setOption({
-        tooltip: { trigger: 'axis', formatter: '{b} : {c}%' },
-        legend: { top: '0%', textStyle: { color: tc.text, fontSize: 11 } },
-        grid: { left: '3%', right: '4%', bottom: '5%', top: '15%', containLabel: true },
-        xAxis: { type: 'category', data: cats, axisLabel: { color: tc.text } },
-        yAxis: { type: 'value', name: 'Stockout %', axisLabel: { formatter: '{value}%', color: tc.muted }, splitLine: { lineStyle: { color: tc.split } } },
-        series: seriesList
-      });
-    });
-
-    // Month of Year x Category Stockout Heatmap
-    safeRenderChart('s7-chart-heatmap', (chart, tc) => {
-      const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-      const cats = ['Action Figures', 'Board Games', 'Dolls', 'Puzzles'];
-
-      const matrix = {};
-      cats.forEach((c, ci) => {
-        months.forEach((m, mi) => {
-          matrix[`${ci}_${mi}`] = { outs: 0, rows: 0 };
-        });
-      });
-
-      rows.forEach(r => {
-        const mIdx = parseInt(r.Date.substring(5, 7), 10) - 1;
-        const cIdx = cats.indexOf(r.Category);
-        if (cIdx >= 0 && mIdx >= 0) {
-          matrix[`${cIdx}_${mIdx}`].rows++;
-          if (r.UnitsInStock === 0) matrix[`${cIdx}_${mIdx}`].outs++;
-        }
-      });
-
-      const heatmapData = [];
-      cats.forEach((c, ci) => {
-        months.forEach((m, mi) => {
-          const item = matrix[`${ci}_${mi}`];
-          const pct = item.rows > 0 ? parseFloat(((item.outs / item.rows) * 100).toFixed(1)) : 0;
-          heatmapData.push([mi, ci, pct]);
-        });
-      });
-
-      chart.setOption({
-        tooltip: {
-          formatter: p => `${cats[p.value[1]]} in ${months[p.value[0]]}: <strong>${p.value[2]}% Stockout Rate</strong>`
-        },
-        grid: { top: '8%', bottom: '15%', left: '15%', right: '4%' },
-        xAxis: { type: 'category', data: months, axisLabel: { color: tc.text } },
-        yAxis: { type: 'category', data: cats, axisLabel: { color: tc.text } },
-        visualMap: {
-          min: 2,
-          max: 18,
-          calculable: true,
-          orient: 'horizontal',
-          left: 'center',
-          bottom: '0%',
-          inRange: { color: ['#10B981', '#F59E0B', '#EF4444'] },
-          textStyle: { color: tc.muted }
-        },
-        series: [{
-          type: 'heatmap',
-          data: heatmapData,
-          label: { show: true, formatter: p => `${p.value[2]}%`, fontSize: 10, color: '#000000' }
-        }]
-      });
-    });
-
-    // Populate Slide 7 Lost Sales Proxy Table
-    populateLostSalesTable(rows);
-  }
-
-  function populateLostSalesTable(rows) {
-    const tbody = document.getElementById('lost-sales-tbody');
-    if (!tbody) return;
-    tbody.innerHTML = '';
-
-    const prodLost = {};
-    rows.forEach(r => {
-      const pid = r.ProductID;
-      if (!prodLost[pid]) {
-        prodLost[pid] = { name: r.ProductName, cat: r.Category, stockouts: 0, rows: 0, lostUnits: 0, price: r.UnitPrice, cost: r.UnitCost };
-      }
-      prodLost[pid].rows++;
-      if (r.UnitsInStock === 0) {
-        prodLost[pid].stockouts++;
-        // Lost units proxy: estimate as 13-week avg sales or baseline 8.5 units
-        prodLost[pid].lostUnits += Math.max(1, Math.round(r.AvgWeeklySales13 || 8.5));
-      }
-    });
-
-    const list = Object.values(prodLost).sort((a, b) => (b.lostUnits * b.price) - (a.lostUnits * a.price));
-
-    list.slice(0, 7).forEach(p => {
-      const stockoutPct = p.rows > 0 ? (p.stockouts / p.rows) * 100 : 0;
-      const lostRev = p.lostUnits * p.price;
-      const lostMargin = p.lostUnits * (p.price - p.cost);
-
-      const tr = document.createElement('tr');
-      tr.innerHTML = `
-        <td><strong>${p.name}</strong></td>
-        <td><span class="category-pill ${getCatPillClass(p.cat)}">${p.cat}</span></td>
-        <td>${p.stockouts} Wks</td>
-        <td><span style="color:#EF4444; font-weight:700;">${stockoutPct.toFixed(1)}%</span></td>
-        <td>${formatNumber(p.lostUnits)}</td>
-        <td>${formatINR(lostRev, true)}</td>
-        <td>${formatINR(lostMargin, true)}</td>
-        <td><span class="status-badge stockout">Increase Safety Stock</span></td>
-      `;
-      tbody.appendChild(tr);
-    });
-  }
-
-  // --- SLIDE 8: Seasonality & Demand Surges ---
-  function renderSlide8(rows, agg) {
-    // Seasonal Index Heatmap (Category x Season)
-    safeRenderChart('s8-chart-seasonal-heat', (chart, tc) => {
-      const cats = ['Action Figures', 'Board Games', 'Dolls', 'Puzzles'];
-      const seasons = ['Christmas & New Year', 'Diwali Season', 'Summer Holidays', 'Children\'s Day', 'Raksha Bandhan', 'School Reopening', 'Regular'];
-
-      const catSeasonMeans = {};
-      cats.forEach(c => {
-        catSeasonMeans[c] = {};
-        seasons.forEach(s => {
-          const matched = rows.filter(r => r.Category === c && r.Season === s);
-          const sumU = matched.reduce((sum, r) => sum + r.UnitsSold, 0);
-          catSeasonMeans[c][s] = matched.length > 0 ? (sumU / matched.length) : 1;
-        });
-      });
-
-      const heatData = [];
-      cats.forEach((c, ci) => {
-        const regAvg = catSeasonMeans[c]['Regular'] || 1;
-        seasons.forEach((s, si) => {
-          const idx = parseFloat((catSeasonMeans[c][s] / regAvg).toFixed(2));
-          heatData.push([si, ci, idx]);
-        });
-      });
-
-      chart.setOption({
-        tooltip: {
-          formatter: p => `${cats[p.value[1]]} in ${seasons[p.value[0]]}: <strong>${p.value[2]}x Demand Multiplier</strong>`
-        },
-        grid: { top: '8%', bottom: '15%', left: '16%', right: '4%' },
-        xAxis: { type: 'category', data: seasons, axisLabel: { color: tc.text, fontSize: 10, rotate: 25 } },
-        yAxis: { type: 'category', data: cats, axisLabel: { color: tc.text } },
-        visualMap: {
-          min: 0.65,
-          max: 1.75,
-          calculable: true,
-          orient: 'horizontal',
-          left: 'center',
-          bottom: '0%',
-          inRange: { color: ['#93C5FD', '#FDE047', '#EF4444'] },
-          textStyle: { color: tc.muted }
-        },
-        series: [{
-          type: 'heatmap',
-          data: heatData,
-          label: { show: true, formatter: '{c}x', fontSize: 11, color: '#000000', fontWeight: 'bold' }
-        }]
-      });
-    });
-
-    // Units Sold by Season Grouped Bars
-    safeRenderChart('s8-chart-season-bars', (chart, tc) => {
-      const cats = ['Action Figures', 'Board Games', 'Dolls', 'Puzzles'];
-      const topSeasons = ['Diwali Season', 'Christmas & New Year', 'Summer Holidays', 'Regular'];
-
-      const seriesList = topSeasons.map(s => {
-        const dataVals = cats.map(c => {
-          const matched = rows.filter(r => r.Category === c && r.Season === s);
-          const sumU = matched.reduce((sum, r) => sum + r.UnitsSold, 0);
-          return matched.length > 0 ? parseFloat((sumU / matched.length).toFixed(1)) : 0;
-        });
-        return {
-          name: s,
-          type: 'bar',
-          data: dataVals,
-          itemStyle: { color: SEASON_COLORS[s] }
-        };
-      });
-
-      chart.setOption({
-        tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' } },
-        legend: { top: '0%', textStyle: { color: tc.text, fontSize: 11 } },
-        grid: { left: '3%', right: '4%', bottom: '5%', top: '15%', containLabel: true },
-        xAxis: { type: 'category', data: cats, axisLabel: { color: tc.text } },
-        yAxis: { type: 'value', name: 'Avg Units/Week', splitLine: { lineStyle: { color: tc.split } }, axisLabel: { color: tc.muted } },
-        series: seriesList
-      });
-    });
-
-    // Time Series with Season Bands Shaded
-    safeRenderChart('s8-chart-timeline', (chart, tc) => {
-      const dateMap = {};
-      rows.forEach(r => {
-        if (!dateMap[r.Date]) dateMap[r.Date] = { units: 0, stock: 0, season: r.Season };
-        dateMap[r.Date].units += r.UnitsSold;
-        dateMap[r.Date].stock += r.UnitsInStock;
-      });
-
-      const dates = Object.keys(dateMap).sort();
-      const unitsData = dates.map(d => dateMap[d].units);
-      const stockData = dates.map(d => dateMap[d].stock);
-
-      chart.setOption({
-        tooltip: { trigger: 'axis' },
-        legend: { top: '0%', textStyle: { color: tc.text, fontSize: 11 } },
-        grid: { left: '3%', right: '4%', bottom: '10%', top: '15%', containLabel: true },
-        xAxis: { type: 'category', data: dates, axisLabel: { color: tc.muted, fontSize: 10, rotate: 30 } },
-        yAxis: [
-          { type: 'value', name: 'Units Sold', splitLine: { lineStyle: { color: tc.split } }, axisLabel: { color: tc.muted } },
-          { type: 'value', name: 'Total Stock', splitLine: { show: false }, axisLabel: { color: tc.muted } }
-        ],
-        series: [
-          {
-            name: 'Units Sold',
-            type: 'line',
-            data: unitsData,
-            smooth: true,
-            lineStyle: { width: 2, color: '#7C3AED' },
-            itemStyle: { color: '#7C3AED' }
-          },
-          {
-            name: 'Total Stock',
-            type: 'line',
-            yAxisIndex: 1,
-            data: stockData,
-            smooth: true,
-            lineStyle: { width: 2, color: '#10B981' },
-            itemStyle: { color: '#10B981' }
-          }
-        ]
-      });
-    });
-  }
-
-  // --- SLIDE 9: Simulator ---
-  function populateSimulatorProducts() {
-    const sel = document.getElementById('sim-product-select');
-    if (!sel) return;
-    sel.innerHTML = '';
-
-    const pids = Object.keys(state.products).sort();
-    pids.forEach(pid => {
-      const opt = document.createElement('option');
-      opt.value = pid;
-      opt.textContent = `${pid}: ${state.products[pid].name}`;
-      sel.appendChild(opt);
-    });
-
-    sel.onchange = () => runSimulator();
-
-    const leadSlider = document.getElementById('sim-leadtime-slider');
-    const leadVal = document.getElementById('sim-leadtime-val');
-    if (leadSlider) {
-      leadSlider.oninput = e => {
-        leadVal.textContent = `${e.target.value} Wks`;
-        runSimulator();
-      };
-    }
-
-    const servSlider = document.getElementById('sim-service-slider');
-    const servVal = document.getElementById('sim-service-val');
-    if (servSlider) {
-      servSlider.oninput = e => {
-        const z = Z_TABLE[e.target.value] || 1.65;
-        servVal.textContent = `${e.target.value}.0% (Z=${z})`;
-        runSimulator();
-      };
-    }
-
-    const seasonSel = document.getElementById('sim-season-select');
-    if (seasonSel) seasonSel.onchange = () => runSimulator();
-
-    const seasToggle = document.getElementById('sim-seasonal-toggle');
-    if (seasToggle) seasToggle.onchange = () => runSimulator();
-  }
-
-  function runSimulator() {
-    const selProd = document.getElementById('sim-product-select')?.value || 'AF101';
-    const selSeason = document.getElementById('sim-season-select')?.value || 'Regular';
-    const leadTime = parseInt(document.getElementById('sim-leadtime-slider')?.value || 3, 10);
-    const servicePct = parseInt(document.getElementById('sim-service-slider')?.value || 95, 10);
-    const useSeasonal = document.getElementById('sim-seasonal-toggle')?.checked ?? true;
-
-    const prod = state.products[selProd];
-    if (!prod) return;
-
-    // Filter historical rows for this product
-    const pRows = state.cleanedRows.filter(r => r.ProductID === selProd);
-    const weeklySales = pRows.map(r => r.UnitsSold);
-    const meanDemand = weeklySales.length > 0 ? (weeklySales.reduce((a, b) => a + b, 0) / weeklySales.length) : 10;
-    
-    // Variance & StdDev
-    const variance = weeklySales.reduce((sum, v) => sum + Math.pow(v - meanDemand, 2), 0) / (weeklySales.length || 1);
-    const stdDev = Math.sqrt(variance);
-
-    // Seasonal Index
-    const regRows = pRows.filter(r => r.Season === 'Regular');
-    const regMean = regRows.length > 0 ? (regRows.reduce((s, r) => s + r.UnitsSold, 0) / regRows.length) : meanDemand;
-    const seasonRows = pRows.filter(r => r.Season === selSeason);
-    const seasonMean = seasonRows.length > 0 ? (seasonRows.reduce((s, r) => s + r.UnitsSold, 0) / seasonRows.length) : meanDemand;
-    const seasonIdx = regMean > 0 ? (seasonMean / regMean) : 1.0;
-
-    const effectiveDemand = useSeasonal ? (meanDemand * seasonIdx) : meanDemand;
-    const zScore = Z_TABLE[servicePct] || 1.645;
-
-    // Safety Stock = z * sigma * sqrt(leadTime)
-    const safetyStock = Math.round(zScore * stdDev * Math.sqrt(leadTime));
-    const rop = Math.round((effectiveDemand * leadTime) + safetyStock);
-
-    // Cash released vs current average stock
-    const currentAvgStock = pRows.length > 0 ? (pRows.reduce((s, r) => s + r.UnitsInStock, 0) / pRows.length) : 50;
-    const proposedAvgStock = rop * 0.7; // Indicative cycle stock + safety stock
-    const cashReleased = (currentAvgStock - proposedAvgStock) * prod.unitCost;
-
-    // Update Simulator Cards
-    const elDem = document.getElementById('sim-res-demand');
-    const elSS = document.getElementById('sim-res-ss');
-    const elROP = document.getElementById('sim-res-rop');
-    const elCash = document.getElementById('sim-res-cash');
-
-    if (elDem) elDem.textContent = `${effectiveDemand.toFixed(1)} ± ${stdDev.toFixed(1)}`;
-    if (elSS) elSS.textContent = `${safetyStock} Units`;
-    if (elROP) elROP.textContent = `${rop} Units`;
-    if (elCash) {
-      elCash.textContent = formatINR(cashReleased, true);
-      elCash.style.color = cashReleased >= 0 ? '#10B981' : '#EF4444';
-    }
-
-    // Render Simulator Chart
-    safeRenderChart('s9-chart-simulation', (chart, tc) => {
-      const weeks = Array.from({ length: 16 }, (_, i) => `Wk ${i + 1}`);
-      const histAverage = weeks.map(() => Math.round(currentAvgStock));
-      
-      // Simulate sawtooth stock level under proposed ROP
-      let simLevel = rop;
-      const simStock = weeks.map((_, i) => {
-        simLevel -= Math.round(effectiveDemand);
-        if (simLevel <= safetyStock) simLevel += Math.round(effectiveDemand * 2);
-        return Math.max(0, simLevel);
-      });
-
-      chart.setOption({
-        tooltip: { trigger: 'axis' },
-        legend: { top: '0%', textStyle: { color: tc.text, fontSize: 11 } },
-        grid: { left: '3%', right: '4%', bottom: '10%', top: '15%', containLabel: true },
-        xAxis: { type: 'category', data: weeks, axisLabel: { color: tc.text } },
-        yAxis: { type: 'value', name: 'Stock Units', splitLine: { lineStyle: { color: tc.split } }, axisLabel: { color: tc.muted } },
-        series: [
-          {
-            name: 'Historical Average Stock',
-            type: 'line',
-            data: histAverage,
-            lineStyle: { type: 'dashed', color: '#94A3B8' },
-            itemStyle: { color: '#94A3B8' }
-          },
-          {
-            name: 'Proposed ROP Policy',
-            type: 'line',
-            data: simStock,
-            smooth: true,
-            lineStyle: { width: 2.5, color: '#7C3AED' },
-            itemStyle: { color: '#7C3AED' },
-            markLine: {
-              data: [
-                { yAxis: rop, name: 'Reorder Point', lineStyle: { color: '#F59E0B' } },
-                { yAxis: safetyStock, name: 'Safety Stock', lineStyle: { color: '#EF4444' } }
-              ]
-            }
-          }
-        ]
-      });
-    });
-  }
-
-  function renderSlide9(rows, agg) {
-    runSimulator();
-  }
-
-  // --- SLIDE 12: Master SKU Database ---
-  function renderSlide12(rows, agg) {
-    const tbody = document.getElementById('master-sku-tbody');
-    if (!tbody) return;
-    tbody.innerHTML = '';
-
-    const prodStats = {};
-    rows.forEach(r => {
-      const pid = r.ProductID;
-      if (!prodStats[pid]) {
-        prodStats[pid] = {
-          id: pid, name: r.ProductName, cat: r.Category, cost: r.UnitCost, price: r.UnitPrice,
-          units: 0, rev: 0, stockSum: 0, stockRows: 0, stockouts: 0, latestStock: 0, avgSales13: 0
-        };
-      }
-      prodStats[pid].units += r.UnitsSold;
-      prodStats[pid].rev += r.Revenue;
-      prodStats[pid].stockSum += r.UnitsInStock;
-      prodStats[pid].stockRows++;
-      if (r.UnitsInStock === 0) prodStats[pid].stockouts++;
-      prodStats[pid].avgSales13 = r.AvgWeeklySales13;
-      prodStats[pid].latestStock = r.UnitsInStock;
-    });
-
-    const list = Object.values(prodStats);
-    list.sort((a, b) => b.rev - a.rev);
-
-    const distinctWeeks = Math.max(1, state.dates.length);
-    list.forEach(p => {
-      const avgStock = p.stockSum / distinctWeeks;
-      const turnover = avgStock > 0 ? ((p.units / avgStock) / 3.011) : 0;
-      const stockoutPct = p.stockRows > 0 ? (p.stockouts / p.stockRows) * 100 : 0;
-      const woc = p.avgSales13 > 0 ? (p.latestStock / p.avgSales13) : 0;
-      const marginPct = p.price > 0 ? ((p.price - p.cost) / p.price) * 100 : 0;
-
-      let status = 'Healthy';
-      if (woc > 10 && turnover < 6.0) status = 'Overstocked';
-      else if (stockoutPct > 8.5 && p.units > 7000) status = 'Stockout-prone';
-      else if (p.units < 4500 && woc >= 4) status = 'Slow mover';
-
-      const tr = document.createElement('tr');
-      tr.innerHTML = `
-        <td><strong>${p.id}</strong></td>
-        <td>${p.name}</td>
-        <td><span class="category-pill ${getCatPillClass(p.cat)}">${p.cat}</span></td>
-        <td>${formatINR(p.cost)}</td>
-        <td>${formatINR(p.price)}</td>
-        <td>${marginPct.toFixed(1)}%</td>
-        <td>${formatNumber(p.units)}</td>
-        <td>${formatINR(p.rev, true)}</td>
-        <td>${turnover.toFixed(1)}x</td>
-        <td><span style="color:${stockoutPct > 8 ? '#EF4444' : '#10B981'}; font-weight:600;">${stockoutPct.toFixed(1)}%</span></td>
-        <td>${woc.toFixed(1)}</td>
-        <td><span class="status-badge ${status.toLowerCase().replace(' ', '-')}">${status}</span></td>
-      `;
-      tbody.appendChild(tr);
-    });
-
-    // Master table search
-    const sInput = document.getElementById('master-table-search');
-    if (sInput) {
-      sInput.oninput = e => {
-        const term = e.target.value.toLowerCase();
-        Array.from(tbody.querySelectorAll('tr')).forEach(tr => {
-          tr.style.display = tr.textContent.toLowerCase().includes(term) ? '' : 'none';
-        });
-      };
-    }
-
-    // Export CSV Button
-    const btnExp = document.getElementById('btn-export-csv');
-    if (btnExp) {
-      btnExp.onclick = () => {
-        let csvContent = 'data:text/csv;charset=utf-8,ProductID,ProductName,Category,Cost,Price,MarginPct,UnitsSold,Revenue,Turnover,StockoutRate,WOC,Status\n';
-        list.forEach(p => {
-          const avgStock = p.stockRows > 0 ? (p.stockSum / p.stockRows) : 0;
-          const turnover = avgStock > 0 ? ((p.units / avgStock) / 3.011) : 0;
-          const stockoutPct = p.stockRows > 0 ? (p.stockouts / p.stockRows) * 100 : 0;
-          const woc = p.avgSales13 > 0 ? (p.latestStock / p.avgSales13) : 0;
-          const marginPct = p.price > 0 ? ((p.price - p.cost) / p.price) * 100 : 0;
-          let status = woc > 12 && turnover < 6.0 ? 'Overstocked' : (stockoutPct > 9.0 ? 'Stockout-prone' : 'Healthy');
-          csvContent += `"${p.id}","${p.name}","${p.cat}",${p.cost},${p.price},${marginPct.toFixed(1)},${p.units},${p.rev},${turnover.toFixed(2)},${stockoutPct.toFixed(2)},${woc.toFixed(1)},"${status}"\n`;
-        });
-        const encodedUri = encodeURI(csvContent);
-        const link = document.createElement('a');
-        link.setAttribute('href', encodedUri);
-        link.setAttribute('download', 'ToyJoy_Master_SKU_Performance.csv');
-        document.body.appendChild(link);
-        link.click();
-        document.body.removeChild(link);
-      };
-    }
-  }
-
-  // --- SLIDE 13: Category x Season Cross-Tabulation Matrix ---
-  function renderSlide13(rows, agg) {
-    const tbody = document.getElementById('crosstab-matrix-tbody');
-    if (!tbody) return;
-    tbody.innerHTML = '';
-
-    const cats = ['Action Figures', 'Board Games', 'Dolls', 'Puzzles'];
-    const seasons = ['Christmas & New Year', 'Diwali Season', 'Summer Holidays', 'Children\'s Day', 'Raksha Bandhan', 'School Reopening', 'Regular'];
-
-    cats.forEach(c => {
-      const regRows = rows.filter(r => r.Category === c && r.Season === 'Regular');
-      const regUnitsSum = regRows.reduce((s, r) => s + r.UnitsSold, 0);
-      const regAvgWkly = regRows.length > 0 ? (regUnitsSum / regRows.length) : 1;
-
-      seasons.forEach(s => {
-        const sRows = rows.filter(r => r.Category === c && r.Season === s);
-        if (sRows.length === 0) return;
-
-        const units = sRows.reduce((sum, r) => sum + r.UnitsSold, 0);
-        const avgSales = units / sRows.length;
-        const sIndex = regAvgWkly > 0 ? (avgSales / regAvgWkly) : 1.0;
-        const avgStock = sRows.reduce((sum, r) => sum + r.UnitsInStock, 0) / sRows.length;
-        const stockouts = sRows.filter(r => r.UnitsInStock === 0).length;
-        const stockoutPct = (stockouts / sRows.length) * 100;
-
-        const tr = document.createElement('tr');
-        tr.innerHTML = `
-          <td><span class="category-pill ${getCatPillClass(c)}">${c}</span></td>
-          <td><strong>${s}</strong></td>
-          <td>${formatNumber(sRows.length)}</td>
-          <td>${formatNumber(units)}</td>
-          <td>${avgSales.toFixed(1)} /wk</td>
-          <td><strong>${sIndex.toFixed(2)}x</strong></td>
-          <td>${avgStock.toFixed(0)} units</td>
-          <td><span style="color:${stockoutPct > 8 ? '#EF4444' : '#10B981'}; font-weight:600;">${stockoutPct.toFixed(1)}%</span></td>
-          <td>
-            <div class="incell-bar-wrap">
-              <div class="incell-bar-fill" style="width: ${Math.min(100, (sIndex / 1.8) * 100)}%;"></div>
-            </div>
-            <span>${(sIndex * 100).toFixed(0)}%</span>
-          </td>
-        `;
-        tbody.appendChild(tr);
-      });
-    });
-  }
-
-  // =========================================================================
-  // SPEAKER NOTES & DIAGNOSTICS LOGGING
-  // =========================================================================
-  function updateSpeakerNotes(slideIdx, rows, agg) {
-    const container = document.getElementById('notes-content-container');
-    if (!container) return;
-
-    const notes = [
-      // Slide 1
-      [
-        `Headline: Total 3-year turnover reached 28.76x (9.56x annualized) across ₹18.49 Cr revenue and 161,426 units sold.`,
-        `Focal Challenge: 8.35% stockout rate represents 1,574 store-weeks of lost revenue, while ₹40.9L remains tied up in post-holiday excess stock.`,
-        `Takeaway: Synchronizing replenishment with seasonal demand multipliers can liberate ₹28.5L in cash and lift turnover to 12.4x.`
-      ],
-      // Slide 2
-      [
-        `Network scope: 4 metro retail stores (ST01–ST04) and 1 central online fulfillment hub (ONL01) across 157 completed weeks.`,
-        `Bullwhip effect: Overstocking clusters immediately after festive peaks (Jan–Feb), while stockouts peak during pre-Diwali demand ramp.`,
-        `Operational guardrails: Warehouse capacity proxy set at 95th-percentile (7,850 units) to monitor physical floor saturation.`
-      ],
-      // Slide 3
-      [
-        `Data integrity: 18,840 records fully verified with 0 key duplicates, 0 negative values, and 0 price-below-cost violations.`,
-        `Category cleaning: 1,318 inconsistent label variants normalized into 4 standard categories using product-level statistical mode mapping.`,
-        `Missing stock treatment: 753 records (4.0%) linearly interpolated; toggle allows testing impact between interpolation and exclusion.`
-      ],
-      // Slide 4
-      [
-        `Revenue trajectory: Weekly sales peak at 1,780 units during Q4 festive surges, generating 38.4% of annual revenue.`,
-        `Inventory lag: Inventory value peaks in January—2 to 3 weeks after festive sales peak—causing severe capital holding drag.`,
-        `Channel distribution: Online portal accounts for 28.5% of total revenue, offering high throughput with lower physical store footprint.`
-      ],
-      // Slide 5
-      [
-        `80/20 Rule: 10 of 24 SKUs contribute 72.5% of total revenue, led by Superhero Mega Pack (₹2.28 Cr) and Dollhouse Playset (₹1.88 Cr).`,
-        `Velocity contrast: Fast-moving hero items turnover at 14.2x while bottom-tier items languish below 4.5x turnover.`,
-        `Governance mandate: Class-A items require daily replenishment triggers; Class-C items require inventory run-down policies.`
-      ],
-      // Slide 6
-      [
-        `Overstock concentration: ₹40.9L in excess inventory is heavily concentrated in Dolls (42%) and Board Games (26%).`,
-        `Quadrant matrix: 5 SKUs reside in the high WOC / low turnover quadrant, flagged as immediate markdown liquidation candidates.`,
-        `Warehouse capacity: Total stock exceeded the 7,850 unit capacity threshold during 8 post-Diwali weeks, driving warehouse overtime costs.`
-      ],
-      // Slide 7
-      [
-        `Stockout geography: Store ST03 has the highest stockout rate at 10.4%, pointing to logistics delays from central distribution hubs.`,
-        `Lost sales proxy: Unfulfilled demand during stockout weeks amounts to an estimated ₹1.42 Cr in lost retail revenue.`,
-        `High-impact victims: Superhero Mega Pack and Robot Transformer suffered the highest revenue loss due to out-of-stock events.`
-      ],
-      // Slide 8
-      [
-        `Seasonal surge: Board Games experience a 1.70x lift during Diwali, while Dolls surge 1.71x during Christmas & New Year.`,
-        `Counter-seasonal balance: Summer Holidays drive a +46% demand surge in Puzzles, offering a key operational cash flow buffer.`,
-        `Lead time requirement: Inflow must be staggered over 3 weeks prior to festival onset to avoid catastrophic shelf stockouts.`
-      ],
-      // Slide 9
-      [
-        `Safety stock formula: Dynamic z-score buffering accounts for demand volatility and supplier delivery lead time variance.`,
-        `What-if scenario: Setting 95% service level with 3-week lead time reduces average stock by 28% while dropping stockouts below 2%.`,
-        `Cash release: Adopting systematic ROP policy across all 24 SKUs unlocks ₹28.5L in tied-up working capital.`
-      ],
-      // Slide 10
-      [
-        `Phase 1 Quick Wins: Execute 15–25% clearance on 5 overstocked SKUs and activate inter-store cross-balancing from ST04 to ST01.`,
-        `Phase 2 Mid-Term: Implement seasonal automated ROPs in ERP and renegotiate supplier lead times down from 4 to 2 weeks.`,
-        `Phase 3 Long-Term: Establish unified omnichannel ship-from-store fulfillments and automated vendor-managed replenishment.`
-      ],
-      // Slide 11
-      [
-        `Formulations: Complete derivations of Annualized Turnover, Weeks of Cover, Stockout Rate, and Safety Stock under stochastic lead times.`,
-        `Proxy validations: Empirical justifications for warehouse capacity thresholds and nearest-neighbor seasonal lost sales estimators.`
-      ],
-      // Slide 12
-      [
-        `Master database: Searchable and sortable performance data for all 24 products with one-click CSV export capability.`
-      ],
-      // Slide 13
-      [
-        `Cross-tabulation: Full 28-cell matrix detailing demand volume, average stock, and stockout percentages across all 7 seasons.`
+    renderChart('s4-trend', tc => ({
+      tooltip: { trigger: 'axis', formatter: ps => ttCard(ps[0].axisValue, state.s4Freq === 'monthly' ? 'Monthly total' : 'Weekly total', [{ color: '#0D9488', label: 'Units Sold', value: fmtNum(ps[0].value) }, { color: '#6D28D9', label: 'Revenue', value: fmtINR(ps[1]?.value || 0) }]) },
+      grid: { left: 48, right: 56, top: 20, bottom: 26 },
+      xAxis: { type: 'category', data: keys, axisLabel: { color: tc.text, fontSize: 10 } },
+      yAxis: [{ type: 'value', axisLabel: { color: tc.text, fontSize: 10 }, splitLine: { lineStyle: { color: tc.grid } } }, { type: 'value', axisLabel: { color: tc.text, fontSize: 10, formatter: v => fmtINR(v, true) }, splitLine: { show: false } }],
+      series: [
+        { name: 'Units', type: 'bar', data: uArr, itemStyle: { color: 'rgba(13,148,136,0.75)', borderRadius: [3, 3, 0, 0] } },
+        { name: 'Revenue', type: 'line', yAxisIndex: 1, smooth: true, showSymbol: false, data: rArr, lineStyle: { color: '#6D28D9', width: 2.5 } }
       ]
-    ];
+    }), keys.length > 0);
 
-    const currentNotes = notes[slideIdx] || ['No speaker notes available for this slide.'];
-    container.innerHTML = currentNotes.map(n => `<div class="notes-bullet"><span>${n}</span></div>`).join('');
+    // Weekly stock vs capacity ceiling
+    const wkMap = new Map();
+    rows.forEach(r => {
+      const st = getStockVal(r);
+      if (st !== null) wkMap.set(r.Date, (wkMap.get(r.Date) || 0) + st);
+    });
+    const wkKeys = [...wkMap.keys()].sort();
+    renderChart('s4-value', tc => ({
+      tooltip: { trigger: 'axis', formatter: ps => ttCard(ps[0].axisValue, 'Network stock vs 95th-pct ceiling', [{ color: '#7C3AED', label: 'Stock Units', value: fmtNum(ps[0].value) }, { color: '#DC2626', label: 'Capacity Proxy', value: fmtNum(s.capCeiling) }]) },
+      grid: { left: 48, right: 20, top: 26, bottom: 26 },
+      xAxis: { type: 'category', data: wkKeys, axisLabel: { color: tc.text, fontSize: 10 } },
+      yAxis: { type: 'value', axisLabel: { color: tc.text, fontSize: 10 }, splitLine: { lineStyle: { color: tc.grid } } },
+      series: [{ type: 'line', showSymbol: false, areaStyle: { color: 'rgba(124,58,237,0.14)' }, lineStyle: { color: '#7C3AED', width: 2 }, markLine: { silent: true, lineStyle: { color: '#DC2626', type: 'dashed' }, data: [{ yAxis: Math.round(s.capCeiling), label: { formatter: 'Warehouse capacity limit', position: 'insideEndTop' } }] }, data: wkKeys.map(k => wkMap.get(k)) }]
+    }), wkKeys.length > 0);
+
+    const catRev = CAT_ORDER.map(c => ({ name: c, value: Math.round(rows.filter(r => r.Category === c).reduce((a, b) => a + b.Revenue, 0)), itemStyle: { color: CAT_COLORS[c] } })).filter(x => x.value > 0);
+    renderChart('s4-cat', tc => ({
+      tooltip: { trigger: 'item', formatter: p => ttCard(p.name, `${p.percent}% of revenue`, [{ color: p.color, label: 'Revenue', value: fmtINR(p.value) }]) },
+      series: [{ type: 'pie', radius: ['48%', '76%'], label: { color: tc.text, fontSize: 11, formatter: '{b}\n{d}%' }, data: catRev }]
+    }), catRev.length > 0);
+
+    const chMap = new Map();
+    rows.forEach(r => chMap.set(r.StoreID, (chMap.get(r.StoreID) || 0) + r.Revenue));
+    const chData = STORE_ORDER.map(st => ({ name: st === 'ONL01' ? 'ONL01 (Online)' : st, raw: st, val: Math.round(chMap.get(st) || 0) }));
+    renderChart('s4-channel', tc => ({
+      tooltip: { trigger: 'axis', formatter: p => ttCard(p[0].name, 'Channel revenue', [{ label: 'Revenue', value: fmtINR(p[0].value) }]) },
+      grid: { left: 56, right: 16, top: 14, bottom: 26 },
+      xAxis: { type: 'category', data: chData.map(x => x.name), axisLabel: { color: tc.text, fontSize: 10.5 } },
+      yAxis: { type: 'value', axisLabel: { color: tc.text, fontSize: 10, formatter: v => fmtINR(v, true) }, splitLine: { lineStyle: { color: tc.grid } } },
+      series: [{ type: 'bar', data: chData.map(x => ({ value: x.val, itemStyle: { color: x.raw === 'ONL01' ? '#0D9488' : '#6D28D9', borderRadius: [4, 4, 0, 0] } })) }]
+    }), rows.length > 0);
+
+    const topCat = [...catRev].sort((a, b) => b.value - a.value)[0];
+    const onlRev = chMap.get('ONL01') || 0;
+    renderStory('s4-story', {
+      keyLabel: 'Online (ONL01) Share', keyValue: fmtPct(safeDiv(onlRev * 100, s.rev)), keySub: `${fmtINR(onlRev, true)} from 1 online channel`,
+      simpleWords: `${topCat ? topCat.name : 'Top category'} leads revenue, while Online (ONL01) sells more than any single retail store.`,
+      bullets: [`Total Revenue: <strong>${fmtINR(s.rev, true)}</strong> across ${fmtNum(s.units)} units.`, `Network stock nears the <strong>${fmtNum(s.capCeiling)}-unit</strong> capacity proxy before peaks.`],
+      why: 'Shows whether store space is keeping pace with seasonal sales or getting crowded out.',
+      actionLabel: 'What to do on Monday', actionText: 'Protect Online (ONL01) stock first and clear slow retail units before the next holiday build.'
+    });
   }
 
-  function logDiagnostics(filteredRowsCount, agg) {
-    const container = document.getElementById('diagnostics-log-container');
-    if (!container) return;
+  function renderSlide5(rows) {
+    const pMap = new Map();
+    rows.forEach(r => {
+      if (!pMap.has(r.ProductID)) pMap.set(r.ProductID, { id: r.ProductID, name: r.ProductName, cat: r.Category, sold: 0, rev: 0, cogs: 0, stockSum: 0, n: 0, so: 0, health: r.ProductHealth });
+      const p = pMap.get(r.ProductID);
+      p.sold += r.UnitsSold; p.rev += r.Revenue; p.cogs += r.COGS; p.n++;
+      const st = getStockVal(r);
+      if (st !== null) { p.stockSum += st; if (st === 0) p.so++; }
+    });
+    const list = [...pMap.values()].map(p => ({ ...p, soRate: safeDiv(p.so * 100, p.n) || 0, turn: safeDiv(p.sold, p.stockSum / Math.max(1, p.n)) || 0 }));
+    const key = state.s5Metric === 'revenue' ? 'rev' : 'sold';
+    const sorted = [...list].sort((a, b) => b[key] - a[key]);
+    const chartList = (sorted.length <= 20 ? sorted : [...sorted.slice(0, 10), ...sorted.slice(-10)]).slice().reverse();
 
-    const chartCount = Object.keys(state.charts).length;
-    const now = new Date().toLocaleTimeString();
+    renderChart('s5-rank', tc => ({
+      tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' }, formatter: p => { const d = chartList[p[0].dataIndex]; return ttCard(d.name, `${d.cat} · ${d.health}`, [{ color: CAT_COLORS[d.cat], label: 'Revenue', value: fmtINR(d.rev) }, { label: 'Units Sold', value: fmtNum(d.sold) }, { label: 'Stockout Rate', value: fmtPct(d.soRate) }]); } },
+      grid: { left: 195, right: 20, top: 14, bottom: 24 },
+      xAxis: { type: 'value', axisLabel: { color: tc.text, fontSize: 10.5, formatter: v => state.s5Metric === 'revenue' ? fmtINR(v, true) : fmtNum(v) }, splitLine: { lineStyle: { color: tc.grid } } },
+      yAxis: { type: 'category', data: chartList.map(d => d.name.slice(0, 26) + (d.name.length > 26 ? '…' : '')), axisLabel: { color: tc.text, fontSize: 10, interval: 0 } },
+      series: [{ type: 'bar', barCategoryGap: '28%', data: chartList.map(d => ({ value: Math.round(d[key]), itemStyle: { color: CAT_COLORS[d.cat], borderRadius: [0, 4, 4, 0] } })) }]
+    }), chartList.length > 0);
 
-    container.innerHTML = `
-      <div><strong>Timestamp:</strong> ${now}</div>
-      <div><strong>Data Source:</strong> Active Rows = ${formatNumber(filteredRowsCount)} / ${formatNumber(state.cleanedRows.length)} | Imputed Stock Records = ${state.missingStockCount} (Mode: ${state.filters.stockTreatment})</div>
-      <div><strong>Engine Telemetry:</strong> ECharts Instances Active = ${chartCount} | Registered Observers = ${Object.keys(state.chartResizeObservers).length}</div>
-      <div><strong>Financial Reconciliations:</strong> Revenue = ${formatINR(agg.totalRevenue)} | Units Sold = ${formatNumber(agg.totalUnitsSold)} | Annualized Turnover = ${agg.annualizedTurnover.toFixed(2)}x | Stockout Rate = ${agg.stockoutRate.toFixed(2)}%</div>
-      <div><strong>Latest Week Metrics:</strong> Total Units = ${formatNumber(agg.latestStockUnits)} | Stock Value = ${formatINR(agg.latestStockVal)} | Excess Value (8-Wk Threshold) = ${formatINR(agg.excessValue)}</div>
-    `;
+    // Pareto cumulative revenue share
+    const byRev = [...list].sort((a, b) => b.rev - a.rev);
+    const totRev = byRev.reduce((s, x) => s + x.rev, 0) || 1;
+    let cum = 0;
+    const cumPct = byRev.map(x => { cum += x.rev; return Number(((cum / totRev) * 100).toFixed(1)); });
+    renderChart('s5-pareto', tc => ({
+      tooltip: { trigger: 'axis', formatter: p => { const d = byRev[p[0].dataIndex]; return ttCard(d.name, d.cat, [{ label: 'Revenue', value: fmtINR(d.rev) }, { label: 'Cumulative %', value: `${cumPct[p[0].dataIndex]}%` }]); } },
+      grid: { left: 52, right: 44, top: 18, bottom: 26 },
+      xAxis: { type: 'category', data: byRev.map((_, i) => `#${i + 1}`), axisLabel: { color: tc.text, fontSize: 10 } },
+      yAxis: [{ type: 'value', axisLabel: { color: tc.text, fontSize: 10, formatter: v => fmtINR(v, true) }, splitLine: { lineStyle: { color: tc.grid } } }, { type: 'value', max: 100, axisLabel: { color: tc.text, fontSize: 10, formatter: '{value}%' }, splitLine: { show: false } }],
+      series: [
+        { type: 'bar', data: byRev.map(d => ({ value: Math.round(d.rev), itemStyle: { color: CAT_COLORS[d.cat] } })) },
+        { type: 'line', yAxisIndex: 1, smooth: true, data: cumPct, lineStyle: { color: '#F59E0B', width: 2.5 }, itemStyle: { color: '#F59E0B' } }
+      ]
+    }), byRev.length > 0);
+
+    // Table
+    const q = (document.getElementById('s5-search')?.value || '').toLowerCase();
+    const tblRows = [...list].filter(x => !q || x.name.toLowerCase().includes(q) || x.id.toLowerCase().includes(q)).sort((a, b) => {
+      const col = state.s5Sort.col, dir = state.s5Sort.asc ? 1 : -1;
+      return typeof a[col] === 'string' ? a[col].localeCompare(b[col]) * dir : (a[col] - b[col]) * dir;
+    });
+    document.getElementById('s5-table').innerHTML = `<table class="bi-table"><thead><tr><th data-col="name">Product</th><th data-col="cat">Category</th><th data-col="sold">Units</th><th data-col="rev">Revenue</th><th data-col="soRate">Stockout %</th><th data-col="health">Health</th></tr></thead><tbody>${tblRows.map(r => `<tr data-pid="${r.id}"><td title="${r.name}">${r.name}</td><td>${r.cat}</td><td>${fmtNum(r.sold)}</td><td>${fmtINR(r.rev)}</td><td>${fmtPct(r.soRate)}</td><td><span class="health-chip ${HEALTH_CLASS[r.health]}">${r.health}</span></td></tr>`).join('')}</tbody></table>`;
+    document.querySelectorAll('#s5-table th').forEach(th => {
+      th.onclick = () => { const c = th.dataset.col; state.s5Sort = { col: c, asc: state.s5Sort.col === c ? !state.s5Sort.asc : false }; renderSlide5(rows); };
+    });
+    document.querySelectorAll('#s5-table tbody tr').forEach(tr => {
+      tr.onclick = () => { state.filters.productId = state.filters.productId === tr.dataset.pid ? '' : tr.dataset.pid; updateAll(); };
+    });
+
+    const top8Share = cumPct[Math.min(7, cumPct.length - 1)] || 0;
+    renderStory('s5-story', {
+      keyLabel: 'Top 8 Toys Share', keyValue: `${top8Share}%`, keySub: `Of ${fmtINR(totRev, true)} total revenue`,
+      simpleWords: `Just 8 toys generate ${top8Share}% of total sales, while bottom-ranked high-cost items tie up cash.`,
+      bullets: [`Top earner: <strong>${byRev[0]?.name || 'n/a'}</strong> (${fmtINR(byRev[0]?.rev || 0, true)}).`, `Click "Show All 24 Table" above to sort and filter every toy.`],
+      why: 'Focusing replenishment on top revenue drivers protects most of ToyJoy’s profit.',
+      actionLabel: 'What to do on Monday', actionText: 'Protect inventory on the top 8 revenue toys and stop auto-reordering bottom slow movers.'
+    });
   }
 
-  // =========================================================================
-  // SLIDE NAVIGATION & PRESENTATION ENGINE
-  // =========================================================================
-  function navigateSlide(targetIdx) {
-    if (targetIdx < 0 || targetIdx >= state.totalSlides) return;
-    if (targetIdx === state.currentSlide) return;
+  function renderSlide6(rows, s) {
+    const latestD = s.latestD;
+    const last13 = new Set(s.sortedDates.slice(-13));
+    const pMap = new Map();
+    rows.forEach(r => {
+      if (!pMap.has(r.ProductID)) pMap.set(r.ProductID, { id: r.ProductID, name: r.ProductName, cat: r.Category, cost: r.UnitCost, sold: 0, stockSum: 0, n: 0, psLat: new Map(), ps13: new Map() });
+      const p = pMap.get(r.ProductID);
+      p.sold += r.UnitsSold; p.n++;
+      const st = getStockVal(r);
+      if (st !== null) {
+        p.stockSum += st;
+        if (r.Date === latestD) p.psLat.set(r.StoreID, st);
+      }
+      if (last13.has(r.Date)) p.ps13.set(r.StoreID, (p.ps13.get(r.StoreID) || 0) + r.UnitsSold / Math.max(1, last13.size));
+    });
 
-    const currentSlideEl = document.getElementById(`slide-${state.currentSlide + 1}`);
-    const targetSlideEl = document.getElementById(`slide-${targetIdx + 1}`);
-
-    if (currentSlideEl) currentSlideEl.classList.remove('active');
-    if (targetSlideEl) targetSlideEl.classList.add('active');
-
-    state.currentSlide = targetIdx;
-
-    // Update Dots & Counter
-    updateNavUI();
-
-    // Render content of new slide
-    const filtered = getFilteredRows();
-    const agg = computeAggregations(filtered);
-    renderSlideContent(targetIdx, filtered, agg);
-
-    // Resize all charts on target slide
-    setTimeout(() => {
-      Object.values(state.charts).forEach(c => {
-        if (c && !c.isDisposed()) c.resize();
+    const items = [...pMap.values()].map(p => {
+      let exU = 0, exV = 0, totLat = 0, tot13 = 0;
+      p.psLat.forEach((st, stId) => {
+        const a13 = p.ps13.get(stId) || 0;
+        const ex = Math.max(0, Math.round(st - state.s6Threshold * a13));
+        exU += ex; exV += ex * p.cost; totLat += st; tot13 += a13;
       });
-    }, 120);
-  }
+      const woc = tot13 > 0 ? totLat / tot13 : 0;
+      const turn = safeDiv(p.sold, p.stockSum / Math.max(1, p.n)) || 0;
+      return { ...p, exU, exV, woc, turn, totLat };
+    }).sort((a, b) => b.exV - a.exV);
 
-  function updateNavUI() {
-    const counter = document.getElementById('footer-slide-counter');
-    if (counter) counter.textContent = `Slide ${state.currentSlide + 1} of ${state.totalSlides}`;
-
-    const prevBtn = document.getElementById('btn-prev-slide');
-    const nextBtn = document.getElementById('btn-next-slide');
-    if (prevBtn) prevBtn.disabled = state.currentSlide === 0;
-    if (nextBtn) nextBtn.disabled = state.currentSlide === state.totalSlides - 1;
-
-    document.querySelectorAll('.slide-dot').forEach((dot, idx) => {
-      dot.classList.toggle('active', idx === state.currentSlide);
-    });
-
-    document.querySelectorAll('.overview-card').forEach((card, idx) => {
-      card.classList.toggle('active', idx === state.currentSlide);
-    });
-  }
-
-  function initSlideNavigation() {
-    // Generate Footer Dots
-    const dotsContainer = document.getElementById('footer-slide-dots');
-    if (dotsContainer) {
-      dotsContainer.innerHTML = '';
-      for (let i = 0; i < state.totalSlides; i++) {
-        const dot = document.createElement('div');
-        dot.className = `slide-dot ${i === 0 ? 'active' : ''}`;
-        dot.title = `Slide ${i + 1}`;
-        dot.onclick = () => navigateSlide(i);
-        dotsContainer.appendChild(dot);
-      }
-    }
-
-    // Generate Overview Modal Grid
-    const overviewContainer = document.getElementById('overview-grid-container');
-    const slideTitles = [
-      '1. Executive Summary',
-      '2. Context & Objectives',
-      '3. Data Overview & Cleaning',
-      '4. Executive KPI Dashboard',
-      '5. Product & Pareto Analysis',
-      '6. Overstock & Tied Capital',
-      '7. Stockouts & Lost Sales',
-      '8. Seasonal Demand Dynamics',
-      '9. Inventory ROP Simulator',
-      '10. Strategic Action Roadmap',
-      '11. Appendix A1: Formulas',
-      '12. Appendix A2: Master SKUs',
-      '13. Appendix A3: Season Matrix'
-    ];
-
-    if (overviewContainer) {
-      overviewContainer.innerHTML = '';
-      slideTitles.forEach((title, idx) => {
-        const card = document.createElement('div');
-        card.className = `overview-card ${idx === 0 ? 'active' : ''}`;
-        card.innerHTML = `<span class="overview-card-title">${title}</span><span style="font-size:10px; opacity:0.7;">Click to jump</span>`;
-        card.onclick = () => {
-          navigateSlide(idx);
-          document.getElementById('modal-overview-grid')?.classList.remove('active');
-        };
-        overviewContainer.appendChild(card);
-      });
-    }
-
-    // Prev / Next Buttons
-    const prevBtn = document.getElementById('btn-prev-slide');
-    const nextBtn = document.getElementById('btn-next-slide');
-    if (prevBtn) prevBtn.onclick = () => navigateSlide(state.currentSlide - 1);
-    if (nextBtn) nextBtn.onclick = () => navigateSlide(state.currentSlide + 1);
-
-    // Keyboard Shortcuts
-    window.addEventListener('keydown', e => {
-      // Ignore if user typing in input
-      if (['INPUT', 'SELECT', 'TEXTAREA'].includes(document.activeElement.tagName)) {
-        if (e.key === 'Escape') document.activeElement.blur();
-        return;
-      }
-
-      switch (e.key) {
-        case 'ArrowRight':
-        case 'PageDown':
-        case ' ':
-          e.preventDefault();
-          navigateSlide(state.currentSlide + 1);
-          break;
-        case 'ArrowLeft':
-        case 'PageUp':
-          e.preventDefault();
-          navigateSlide(state.currentSlide - 1);
-          break;
-        case 'Home':
-          e.preventDefault();
-          navigateSlide(0);
-          break;
-        case 'End':
-          e.preventDefault();
-          navigateSlide(state.totalSlides - 1);
-          break;
-        case 'm':
-        case 'M':
-          toggleMeetingMode();
-          break;
-        case 'n':
-        case 'N':
-          toggleNotesDrawer();
-          break;
-        case 'd':
-        case 'D':
-          toggleDiagnosticsDrawer();
-          break;
-        case 'g':
-        case 'G':
-          toggleOverviewModal();
-          break;
-        case 's':
-        case 'S':
-          toggleSlicerPanel();
-          break;
-        case 'f':
-        case 'F':
-          toggleFullscreen();
-          break;
-        case 'Escape':
-          closeAllOverlays();
-          break;
-        default:
-          // Numeric jump 1 to 9, 0 -> 10
-          if (e.key >= '1' && e.key <= '9') {
-            navigateSlide(parseInt(e.key, 10) - 1);
-          } else if (e.key === '0') {
-            navigateSlide(9);
-          }
-      }
-    });
-
-    // Hash navigation (#slide-1 .. #slide-13)
-    if (window.location.hash) {
-      const match = window.location.hash.match(/slide-(\d+)/);
-      if (match) {
-        const target = parseInt(match[1], 10) - 1;
-        if (target >= 0 && target < state.totalSlides) {
-          navigateSlide(target);
-        }
-      }
-    }
-  }
-
-  // =========================================================================
-  // PRESENTATION TOOLS: MEETING MODE, SPOTLIGHT & CONTROLS
-  // =========================================================================
-  function toggleMeetingMode() {
-    state.meetingMode = !state.meetingMode;
-    document.body.classList.toggle('meeting-mode', state.meetingMode);
-    const btn = document.getElementById('btn-meeting-mode');
-    if (btn) btn.classList.toggle('active', state.meetingMode);
-
-    if (state.meetingMode) {
-      // Auto collapse slicers in meeting mode for clean presentation
-      const panel = document.getElementById('slicer-panel');
-      if (panel) panel.classList.add('collapsed');
-      state.slicersOpen = false;
-    }
-
-    setTimeout(() => {
-      Object.values(state.charts).forEach(c => c && !c.isDisposed() && c.resize());
-    }, 150);
-  }
-
-  function initSpotlight() {
-    const halo = document.getElementById('meeting-spotlight-halo');
-    window.addEventListener('mousemove', e => {
-      if (state.meetingMode && halo) {
-        halo.style.left = `${e.clientX}px`;
-        halo.style.top = `${e.clientY}px`;
-      }
-    });
-  }
-
-  function toggleNotesDrawer() {
-    const drawer = document.getElementById('speaker-notes-drawer');
-    if (drawer) drawer.classList.toggle('open');
-  }
-
-  function toggleDiagnosticsDrawer() {
-    const drawer = document.getElementById('diagnostics-drawer');
-    if (drawer) drawer.classList.toggle('open');
-  }
-
-  function toggleOverviewModal() {
-    const modal = document.getElementById('modal-overview-grid');
-    if (modal) modal.classList.toggle('active');
-  }
-
-  function toggleSlicerPanel() {
-    const panel = document.getElementById('slicer-panel');
-    if (panel) {
-      panel.classList.toggle('collapsed');
-      state.slicersOpen = !panel.classList.contains('collapsed');
-      setTimeout(() => {
-        Object.values(state.charts).forEach(c => c && !c.isDisposed() && c.resize());
-      }, 200);
-    }
-  }
-
-  function toggleFullscreen() {
-    if (!document.fullscreenElement) {
-      document.documentElement.requestFullscreen().catch(() => {});
+    const topEx = items.filter(x => x.exV > 0).slice(0, 10).reverse();
+    if (state.s6View === 'bar') {
+      renderChart('s6-excess', tc => ({
+        tooltip: { trigger: 'axis', formatter: p => { const d = topEx[p[0].dataIndex]; return ttCard(d.name, d.cat, [{ color: CAT_COLORS[d.cat], label: 'Excess Value', value: fmtINR(d.exV) }, { label: 'Excess Units', value: fmtNum(d.exU) }, { label: 'Weeks of Cover', value: `${d.woc.toFixed(1)} wks` }]); } },
+        grid: { left: 185, right: 20, top: 12, bottom: 24 },
+        xAxis: { type: 'value', axisLabel: { color: tc.text, fontSize: 10, formatter: v => fmtINR(v, true) }, splitLine: { lineStyle: { color: tc.grid } } },
+        yAxis: { type: 'category', data: topEx.map(d => d.name.slice(0, 24)), axisLabel: { color: tc.text, fontSize: 10, interval: 0 } },
+        series: [{ type: 'bar', data: topEx.map(d => ({ value: Math.round(d.exV), itemStyle: { color: CAT_COLORS[d.cat], borderRadius: [0, 4, 4, 0] } })) }]
+      }), topEx.length > 0);
     } else {
-      if (document.exitFullscreen) document.exitFullscreen();
+      renderChart('s6-excess', () => ({
+        tooltip: { formatter: p => ttCard(p.name, 'Excess Value at Cost', [{ label: 'Value', value: fmtINR(p.value) }]) },
+        series: [{ type: 'treemap', roam: false, label: { show: true, formatter: '{b}' }, data: items.filter(x => x.exV > 0).map(x => ({ name: x.name, value: Math.round(x.exV), itemStyle: { color: CAT_COLORS[x.cat] } })) }]
+      }), items.some(x => x.exV > 0));
     }
+
+    renderChart('s6-scatter', tc => ({
+      tooltip: { formatter: p => { const d = p.data.raw; return ttCard(d.name, d.cat, [{ color: CAT_COLORS[d.cat], label: 'Turnover', value: `${d.turn.toFixed(1)}×` }, { label: 'Weeks of Cover', value: `${d.woc.toFixed(1)} wks` }, { label: 'Excess Cash', value: fmtINR(d.exV) }]); } },
+      grid: { left: 48, right: 20, top: 24, bottom: 26 },
+      xAxis: { type: 'value', name: 'Turnover', axisLabel: { color: tc.text, fontSize: 10 }, splitLine: { lineStyle: { color: tc.grid } } },
+      yAxis: { type: 'value', name: 'Weeks', axisLabel: { color: tc.text, fontSize: 10 }, splitLine: { lineStyle: { color: tc.grid } } },
+      series: [{ type: 'scatter', symbolSize: d => Math.max(10, Math.min(30, Math.sqrt(d[2] / 4000))), markLine: { silent: true, lineStyle: { color: '#DC2626', type: 'dashed' }, data: [{ yAxis: state.s6Threshold, label: { formatter: `${state.s6Threshold}-week overstock line`, position: 'insideEndTop' } }] }, data: items.map(x => ({ value: [Number(x.turn.toFixed(1)), Number(x.woc.toFixed(1)), Math.round(x.exV)], raw: x, itemStyle: { color: CAT_COLORS[x.cat] } })) }]
+    }), items.length > 0);
+
+    const top5Sum = items.slice(0, 5).reduce((a, b) => a + b.exV, 0);
+    const totEx = items.reduce((a, b) => a + b.exV, 0);
+    renderStory('s6-story', {
+      keyLabel: `Cash Above ${state.s6Threshold} Weeks`, keyValue: fmtINR(totEx, true), keySub: `${fmtNum(items.reduce((a, b) => a + b.exU, 0))} excess units across ${items.filter(x => x.exV > 0).length} toys`,
+      simpleWords: `Just 5 toys hold ${fmtPct(safeDiv(top5Sum * 100, totEx))} of all extra cash (${fmtINR(top5Sum, true)}).`,
+      bullets: [`Top cash trap: <strong>${items[0]?.name || 'n/a'}</strong> (${fmtINR(items[0]?.exV || 0, true)}).`, `Drag the slider above to test tighter 4–6 week stock limits.`],
+      why: 'Answers Q1: Releasing this cash funds fast-moving toys without borrowing.',
+      actionLabel: 'What to do on Monday', actionText: 'Freeze new POs and launch 15–25% clearance bundles on the top 5 overstocked toys.'
+    });
   }
 
-  function closeAllOverlays() {
-    document.querySelectorAll('.modal-overlay.active').forEach(m => m.classList.remove('active'));
-    document.getElementById('speaker-notes-drawer')?.classList.remove('open');
-    document.getElementById('diagnostics-drawer')?.classList.remove('open');
-  }
-
-  function initHeaderControls() {
-    document.getElementById('btn-toggle-slicers')?.addEventListener('click', toggleSlicerPanel);
-    document.getElementById('btn-meeting-mode')?.addEventListener('click', toggleMeetingMode);
-    document.getElementById('btn-toggle-notes')?.addEventListener('click', toggleNotesDrawer);
-    document.getElementById('btn-toggle-diagnostics')?.addEventListener('click', toggleDiagnosticsDrawer);
-    document.getElementById('btn-overview-grid')?.addEventListener('click', toggleOverviewModal);
-    document.getElementById('btn-fullscreen')?.addEventListener('click', toggleFullscreen);
-
-    document.getElementById('btn-close-notes')?.addEventListener('click', () => {
-      document.getElementById('speaker-notes-drawer')?.classList.remove('open');
-    });
-    document.getElementById('btn-close-diagnostics')?.addEventListener('click', () => {
-      document.getElementById('diagnostics-drawer')?.classList.remove('open');
-    });
-    document.getElementById('btn-close-overview')?.addEventListener('click', () => {
-      document.getElementById('modal-overview-grid')?.classList.remove('active');
-    });
-
-    // Assumptions Modal
-    document.getElementById('btn-assumptions-modal')?.addEventListener('click', () => {
-      document.getElementById('modal-assumptions')?.classList.add('active');
-    });
-    document.getElementById('btn-close-assumptions')?.addEventListener('click', () => {
-      document.getElementById('modal-assumptions')?.classList.remove('active');
-    });
-
-    // Theme Toggle
-    const themeBtn = document.getElementById('btn-toggle-theme');
-    const themeText = document.getElementById('theme-btn-text');
-    if (themeBtn) {
-      themeBtn.addEventListener('click', () => {
-        state.darkTheme = !state.darkTheme;
-        document.body.classList.toggle('dark-theme', state.darkTheme);
-        document.body.classList.toggle('light-theme', !state.darkTheme);
-        if (themeText) themeText.textContent = state.darkTheme ? 'Light' : 'Dark';
-        applyFiltersAndRender();
-      });
-    }
-
-    // Zoom Controls
-    const zoomIn = document.getElementById('btn-zoom-in');
-    const zoomOut = document.getElementById('btn-zoom-out');
-    const zoomDisp = document.getElementById('zoom-level-text');
-
-    if (zoomIn && zoomOut && zoomDisp) {
-      zoomIn.onclick = () => {
-        if (state.zoomLevel < 140) {
-          state.zoomLevel += 10;
-          document.documentElement.style.setProperty('--zoom-multiplier', (state.zoomLevel / 100).toString());
-          zoomDisp.textContent = `${state.zoomLevel}%`;
-          applyFiltersAndRender();
-        }
-      };
-      zoomOut.onclick = () => {
-        if (state.zoomLevel > 70) {
-          state.zoomLevel -= 10;
-          document.documentElement.style.setProperty('--zoom-multiplier', (state.zoomLevel / 100).toString());
-          zoomDisp.textContent = `${state.zoomLevel}%`;
-          applyFiltersAndRender();
-        }
-      };
-    }
-
-    // Focus Chart Buttons
-    document.querySelectorAll('.btn-focus-chart').forEach(btn => {
-      btn.onclick = () => {
-        const chartId = btn.dataset.chart;
-        openFocusChart(chartId);
-      };
-    });
-    document.getElementById('btn-close-focus')?.addEventListener('click', () => {
-      document.getElementById('focus-chart-modal')?.classList.remove('active');
-    });
-
-    // Manual File Upload Button in Fallback Modal
-    const browseBtn = document.getElementById('btn-browse-file');
-    const fileInput = document.getElementById('manual-file-input');
-    if (browseBtn && fileInput) {
-      browseBtn.onclick = () => fileInput.click();
-      fileInput.onchange = e => {
-        const file = e.target.files[0];
-        if (file) {
-          const reader = new FileReader();
-          reader.onload = ev => {
-            parseCSVText(ev.target.result, file.name);
-            document.getElementById('modal-fallback-loader')?.classList.remove('active');
-          };
-          reader.readAsText(file);
-        }
-      };
-    }
-  }
-
-  function openFocusChart(sourceChartId) {
-    const srcInstance = state.charts[sourceChartId];
-    const modal = document.getElementById('focus-chart-modal');
-    const targetDom = document.getElementById('focus-chart-container');
-    if (!srcInstance || !modal || !targetDom) return;
-
-    modal.classList.add('active');
-    setTimeout(() => {
-      let focusChart = echarts.getInstanceByDom(targetDom);
-      if (!focusChart) {
-        focusChart = echarts.init(targetDom);
+  function renderSlide7(rows) {
+    const grpFn = state.s7Group === 'product' ? r => r.ProductName : state.s7Group === 'category' ? r => r.Category : r => r.StoreID;
+    const gMap = new Map();
+    rows.forEach(r => {
+      const k = grpFn(r);
+      if (!gMap.has(k)) gMap.set(k, { k, n: 0, so: 0, missed: 0, cat: r.Category });
+      const g = gMap.get(k);
+      const st = getStockVal(r);
+      if (st !== null) {
+        g.n++;
+        if (st === 0) g.so++;
       }
-      focusChart.setOption(srcInstance.getOption(), true);
-      focusChart.resize();
-    }, 150);
+      g.missed += r.MissedRevProxy;
+    });
+    const list = [...gMap.values()].map(x => ({ ...x, rate: safeDiv(x.so * 100, x.n) || 0 })).sort((a, b) => b.rate - a.rate).slice(0, 10).reverse();
+
+    renderChart('s7-rate', tc => ({
+      tooltip: { trigger: 'axis', formatter: p => { const d = list[p[0].dataIndex]; return ttCard(d.k, `${fmtNum(d.so)} empty weeks of ${fmtNum(d.n)}`, [{ label: 'Stockout Rate', value: fmtPct(d.rate, 2) }]); } },
+      grid: { left: 165, right: 18, top: 12, bottom: 22 },
+      xAxis: { type: 'value', axisLabel: { color: tc.text, fontSize: 10, formatter: '{value}%' }, splitLine: { lineStyle: { color: tc.grid } } },
+      yAxis: { type: 'category', data: list.map(d => d.k.slice(0, 22)), axisLabel: { color: tc.text, fontSize: 10, interval: 0 } },
+      series: [{ type: 'bar', data: list.map(d => ({ value: Number(d.rate.toFixed(2)), itemStyle: { color: d.rate > 8 ? '#DC2626' : '#F59E0B', borderRadius: [0, 4, 4, 0] } })) }]
+    }), list.length > 0);
+
+    const missedList = [...gMap.values()].sort((a, b) => b.missed - a.missed).slice(0, 8).reverse();
+    renderChart('s7-missed', tc => ({
+      tooltip: { trigger: 'axis', formatter: p => { const d = missedList[p[0].dataIndex]; return ttCard(d.k, 'Proxy estimate (nearest in-stock season weeks)', [{ label: 'Est. Missed Sales', value: fmtINR(d.missed) }]); } },
+      grid: { left: 155, right: 18, top: 12, bottom: 22 },
+      xAxis: { type: 'value', axisLabel: { color: tc.text, fontSize: 10, formatter: v => fmtINR(v, true) }, splitLine: { lineStyle: { color: tc.grid } } },
+      yAxis: { type: 'category', data: missedList.map(d => d.k.slice(0, 20)), axisLabel: { color: tc.text, fontSize: 10, interval: 0 } },
+      series: [{ type: 'bar', data: missedList.map(d => ({ value: Math.round(d.missed), itemStyle: { color: '#7C3AED', borderRadius: [0, 4, 4, 0] } })) }]
+    }), missedList.length > 0);
+
+    // Month x Category heatmap
+    const months = ['01', '02', '03', '04', '05', '06', '07', '08', '09', '10', '11', '12'];
+    const mNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    const hmData = [];
+    months.forEach((m, mi) => {
+      CAT_ORDER.forEach((c, ci) => {
+        const sub = rows.filter(r => r.Date.slice(5, 7) === m && r.Category === c);
+        let n = 0, so = 0;
+        sub.forEach(r => { const st = getStockVal(r); if (st !== null) { n++; if (st === 0) so++; } });
+        hmData.push([mi, ci, n ? Number(((so / n) * 100).toFixed(1)) : 0]);
+      });
+    });
+    renderChart('s7-heatmap', tc => ({
+      tooltip: { formatter: p => ttCard(`${mNames[p.value[0]]} · ${CAT_ORDER[p.value[1]]}`, 'Empty-shelf weeks %', [{ label: 'Stockout Rate', value: `${p.value[2]}%` }]) },
+      grid: { left: 105, right: 18, top: 10, bottom: 24 },
+      xAxis: { type: 'category', data: mNames, axisLabel: { color: tc.text, fontSize: 10 } },
+      yAxis: { type: 'category', data: CAT_ORDER, axisLabel: { color: tc.text, fontSize: 10 } },
+      visualMap: { min: 0, max: 18, show: false, inRange: { color: ['#ECFDF5', '#FDE68A', '#DC2626'] } },
+      series: [{ type: 'heatmap', data: hmData, label: { show: true, fontSize: 9.5, formatter: p => `${p.value[2]}%` } }]
+    }), rows.length > 0);
+
+    const totMissed = [...gMap.values()].reduce((a, b) => a + b.missed, 0);
+    const worst = list[list.length - 1];
+    renderStory('s7-story', {
+      keyLabel: 'Est. Missed Sales (Proxy)', keyValue: fmtINR(totMissed, true), keySub: 'Indicative proxy from nearby in-stock weeks',
+      simpleWords: `${worst ? worst.k : 'Top toys'} runs empty ${worst ? fmtPct(worst.rate) : ''} of weeks, costing an estimated ${fmtINR(totMissed, true)} in missed sales.`,
+      bullets: [`Top stockout risks cluster in Dolls and Action Figures.`, `Toggle "Group by" above to compare Products, Categories, and Stores.`],
+      why: 'Answers Q2: Empty shelves on popular toys send ready buyers to competitors.',
+      actionLabel: 'What to do on Monday', actionText: 'Increase weekly safety stock for Princess Doll Set, Superhero Mega Pack, and Classic Ludo.'
+    });
   }
 
-  // =========================================================================
-  // BOOTSTRAP INITIALIZATION
-  // =========================================================================
-  window.addEventListener('DOMContentLoaded', () => {
-    initHeaderControls();
-    initSlideNavigation();
-    initSpotlight();
-    loadData();
-  });
+  function renderSlide8(rows) {
+    const regAvg = new Map();
+    CAT_ORDER.forEach(c => {
+      const sub = rows.filter(r => r.Category === c && r.Season === 'Regular');
+      regAvg.set(c, sub.length ? sub.reduce((s, r) => s + r.UnitsSold, 0) / sub.length : 1);
+    });
+    const hmData = [];
+    SEASON_ORDER.forEach((se, si) => {
+      CAT_ORDER.forEach((c, ci) => {
+        const sub = rows.filter(r => r.Season === se && r.Category === c);
+        const avg = sub.length ? sub.reduce((s, r) => s + r.UnitsSold, 0) / sub.length : 0;
+        const idx = regAvg.get(c) > 0 ? Number((avg / regAvg.get(c)).toFixed(2)) : 1;
+        hmData.push([si, ci, idx]);
+      });
+    });
+    renderChart('s8-heatmap', tc => ({
+      tooltip: { formatter: p => ttCard(`${SEASON_ORDER[p.value[0]]} · ${CAT_ORDER[p.value[1]]}`, 'Demand index vs Regular = 1.0×', [{ label: 'Seasonal Index', value: `${p.value[2]}×` }]) },
+      grid: { left: 105, right: 16, top: 10, bottom: 48 },
+      xAxis: { type: 'category', data: SEASON_ORDER.map(s => s.replace(' & New Year', '').replace(' Holidays', '')), axisLabel: { color: tc.text, fontSize: 9.5, rotate: 20, interval: 0 } },
+      yAxis: { type: 'category', data: CAT_ORDER, axisLabel: { color: tc.text, fontSize: 10, interval: 0 } },
+      visualMap: { min: 0.8, max: 3.0, show: false, inRange: { color: ['#F1F5F9', '#DDD6FE', '#6D28D9'] } },
+      series: [{ type: 'heatmap', data: hmData, label: { show: true, fontSize: 9, formatter: p => `${Number(p.value[2]).toFixed(1)}×` } }]
+    }), rows.length > 0);
 
+    const seAvg = SEASON_ORDER.map(se => {
+      const sub = rows.filter(r => r.Season === se);
+      const wks = new Set(sub.map(r => r.Date)).size || 1;
+      return Math.round(sub.reduce((s, r) => s + r.UnitsSold, 0) / wks);
+    });
+    renderChart('s8-bars', tc => ({
+      tooltip: { trigger: 'axis', formatter: p => ttCard(p[0].name, 'Average weekly network sales', [{ label: 'Units / Week', value: fmtNum(p[0].value) }]) },
+      grid: { left: 48, right: 16, top: 14, bottom: 44 },
+      xAxis: { type: 'category', data: SEASON_ORDER.map(s => s.replace(' & New Year', '').replace(' Holidays', '')), axisLabel: { color: tc.text, fontSize: 9.5, rotate: 18 } },
+      yAxis: { type: 'value', axisLabel: { color: tc.text, fontSize: 10 }, splitLine: { lineStyle: { color: tc.grid } } },
+      series: [{ type: 'bar', data: seAvg.map((v, i) => ({ value: v, itemStyle: { color: SEASON_ORDER[i].includes('Diwali') || SEASON_ORDER[i].includes('Christmas') ? '#F59E0B' : '#6D28D9', borderRadius: [4, 4, 0, 0] } })) }]
+    }), rows.length > 0);
+
+    // Weekly timeline with stock vs sales
+    const wkMap = new Map();
+    rows.forEach(r => {
+      if (!wkMap.has(r.Date)) wkMap.set(r.Date, { sold: 0, stock: 0, season: r.Season });
+      const w = wkMap.get(r.Date);
+      w.sold += r.UnitsSold;
+      const st = getStockVal(r);
+      if (st !== null) w.stock += st;
+    });
+    const wks = [...wkMap.keys()].sort();
+    renderChart('s8-timeline', tc => ({
+      tooltip: { trigger: 'axis', formatter: ps => { const d = wkMap.get(ps[0].axisValue); return ttCard(ps[0].axisValue, `Season: ${d.season}`, [{ color: '#0D9488', label: 'Weekly Sales', value: fmtNum(d.sold) }, { color: '#7C3AED', label: 'Ending Stock', value: fmtNum(d.stock) }]); } },
+      grid: { left: 48, right: 20, top: 20, bottom: 26 },
+      xAxis: { type: 'category', data: wks, axisLabel: { color: tc.text, fontSize: 10 } },
+      yAxis: { type: 'value', axisLabel: { color: tc.text, fontSize: 10 }, splitLine: { lineStyle: { color: tc.grid } } },
+      series: [
+        { name: 'Weekly Sales', type: 'line', showSymbol: false, data: wks.map(k => wkMap.get(k).sold), lineStyle: { color: '#0D9488', width: 2.2 } },
+        { name: 'Ending Stock', type: 'line', showSymbol: false, data: wks.map(k => wkMap.get(k).stock), lineStyle: { color: '#7C3AED', width: 2 } }
+      ]
+    }), wks.length > 0);
+
+    const maxSeIdx = seAvg.indexOf(Math.max(...seAvg));
+    renderStory('s8-story', {
+      keyLabel: 'Strongest Peak Season', keyValue: SEASON_ORDER[maxSeIdx] || 'Diwali', keySub: `${fmtNum(seAvg[maxSeIdx] || 0)} avg units/week`,
+      simpleWords: `Festival weeks sell 2× to 3× faster than normal weeks, but ending stock drops mid-festival instead of building ahead.`,
+      bullets: [`Diwali & Christmas drive the sharpest spikes across Action Figures and Dolls.`, `Regular weeks average ${fmtNum(seAvg[0] || 0)} units/week.`],
+      why: 'Answers Q3: Buying on last week’s average leaves ToyJoy short right when festivals start.',
+      actionLabel: 'What to do on Monday', actionText: 'Schedule pre-Diwali and pre-Christmas stock builds 3–4 weeks ahead of peak dates.'
+    });
+  }
+
+  function renderSlide9() {
+    const pid = document.getElementById('sim-product')?.value || 'AF101';
+    const stId = document.getElementById('sim-store')?.value || 'ALL';
+    const lt = Number(document.getElementById('sim-lt')?.value || 2);
+    const sl = Number(document.getElementById('sim-sl')?.value || 95);
+    const rp = Number(document.getElementById('sim-rp')?.value || 2);
+    const useSeason = document.getElementById('sim-seasonal')?.checked !== false;
+
+    document.getElementById('sim-lt-lbl').textContent = `${lt} wks`;
+    document.getElementById('sim-sl-lbl').textContent = `${sl}%`;
+    document.getElementById('sim-rp-lbl').textContent = `${rp} wks`;
+
+    const sub = state.rows.filter(r => r.ProductID === pid && (stId === 'ALL' || r.StoreID === stId));
+    const wkSold = new Map();
+    let curStock = 0, unitCost = 0;
+    sub.forEach(r => {
+      wkSold.set(r.Date, (wkSold.get(r.Date) || 0) + r.UnitsSold);
+      unitCost = r.UnitCost;
+      if (r.Date === state.latestDate) curStock += (getStockVal(r) || 0);
+    });
+    const vals = [...wkSold.values()];
+    const mean = vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : 10;
+    const sd = vals.length > 1 ? Math.sqrt(vals.reduce((a, b) => a + (b - mean) ** 2, 0) / vals.length) : mean * 0.35;
+    const z = Z_TABLE[sl] || 1.645;
+    const uplift = useSeason ? 1.85 : 1.0;
+
+    const safetyReg = Math.round(z * sd * Math.sqrt(lt));
+    const ropReg = Math.round(mean * lt + safetyReg);
+    const ropPeak = Math.round(mean * uplift * lt + safetyReg * Math.sqrt(uplift));
+    const orderQty = Math.max(1, Math.round(mean * (lt + rp) * (useSeason ? 1.35 : 1)));
+    const targetAvg = safetyReg + orderQty / 2;
+    const cashDiff = (targetAvg - curStock) * unitCost;
+    const riskPct = Math.max(0.5, 100 - sl);
+
+    document.getElementById('sim-metrics').innerHTML = `
+      <div class="sim-kpi"><span class="sim-kpi-lbl">${state.explainSimply ? 'Buffer Stock' : 'Safety Stock'}</span><span class="sim-kpi-val">${fmtNum(safetyReg)} u</span><span class="sim-kpi-sub">${sl}% service target</span></div>
+      <div class="sim-kpi"><span class="sim-kpi-lbl">${state.explainSimply ? 'Reorder Trigger (Reg / Peak)' : 'Reorder Point'}</span><span class="sim-kpi-val">${fmtNum(ropReg)} / ${fmtNum(ropPeak)}</span><span class="sim-kpi-sub">Units on hand</span></div>
+      <div class="sim-kpi"><span class="sim-kpi-lbl">Suggested Order Qty</span><span class="sim-kpi-val">${fmtNum(orderQty)} u</span><span class="sim-kpi-sub">Every ${rp}w review</span></div>
+      <div class="sim-kpi"><span class="sim-kpi-lbl">Projected Empty Risk</span><span class="sim-kpi-val">${riskPct.toFixed(1)}%</span><span class="sim-kpi-sub">Target &lt;5%</span></div>
+      <div class="sim-kpi"><span class="sim-kpi-lbl">Cash Impact vs Now</span><span class="sim-kpi-val" style="color:${cashDiff <= 0 ? '#059669' : '#D97706'}">${cashDiff <= 0 ? 'Frees ' : 'Adds '}${fmtINR(Math.abs(cashDiff), true)}</span><span class="sim-kpi-sub">Now: ${fmtNum(curStock)} u</span></div>`;
+
+    // 16-week indicative simulation
+    const simCurve = [];
+    let inv = curStock || ropReg + orderQty;
+    let pending = [];
+    for (let w = 1; w <= 16; w++) {
+      pending = pending.filter(o => { if (o.arr === w) { inv += o.qty; return false; } return true; });
+      const activeRop = (useSeason && w >= 9 && w <= 12) ? ropPeak : ropReg;
+      const dem = Math.round(mean * ((useSeason && w >= 9 && w <= 12) ? uplift : 1));
+      if (w % rp === 0 && inv <= activeRop && pending.length === 0) pending.push({ arr: w + lt, qty: orderQty });
+      inv = Math.max(0, inv - dem);
+      simCurve.push(inv);
+    }
+
+    renderChart('s9-sim-chart', tc => ({
+      tooltip: { trigger: 'axis', formatter: p => ttCard(`Week ${p[0].axisValue}`, 'Indicative simulation', [{ color: '#6D28D9', label: 'Projected Stock', value: `${fmtNum(p[0].value)} units` }]) },
+      grid: { left: 48, right: 24, top: 24, bottom: 24 },
+      xAxis: { type: 'category', data: simCurve.map((_, i) => `W${i + 1}`), axisLabel: { color: tc.text, fontSize: 10 } },
+      yAxis: { type: 'value', axisLabel: { color: tc.text, fontSize: 10 }, splitLine: { lineStyle: { color: tc.grid } } },
+      series: [{ type: 'line', smooth: false, data: simCurve, lineStyle: { color: '#6D28D9', width: 2.5 }, markLine: { silent: true, data: [{ yAxis: ropReg, lineStyle: { color: '#059669', type: 'dashed' }, label: { formatter: 'Reorder point', position: 'insideEndTop' } }, { yAxis: safetyReg, lineStyle: { color: '#DC2626', type: 'dashed' }, label: { formatter: 'Buffer stock', position: 'insideEndTop' } }] } }]
+    }), true);
+
+    const pname = state.productStats.get(pid)?.ProductName || pid;
+    renderStory('s9-story', {
+      keyLabel: 'Simulated Trigger', keyValue: `${fmtNum(ropReg)} u`, keySub: `${pname} (${stId})`,
+      simpleWords: `Reorder ${fmtNum(orderQty)} units whenever stock drops to ${fmtNum(ropReg)} (or ${fmtNum(ropPeak)} before festivals).`,
+      bullets: [`Keeps <strong>${fmtNum(safetyReg)} units</strong> of buffer stock for ${lt}-week supplier delays.`, `Current stock is <strong>${fmtNum(curStock)} units</strong> (${cashDiff <= 0 ? 'over-buffered' : 'needs build'}).`],
+      why: 'Answers Q5: Replaces guesswork with clear, repeatable reorder triggers.',
+      actionLabel: 'What to do on Monday', actionText: `Set ${fmtNum(ropReg)} units as the regular reorder alert for ${pname}.`
+    });
+  }
+
+  function renderSlide10(rows) {
+    const hMap = new Map();
+    HEALTH_ORDER.forEach(h => hMap.set(h, { h, sold: 0, stockVal: 0, prods: new Set() }));
+    rows.forEach(r => {
+      const g = hMap.get(r.ProductHealth);
+      g.sold += r.UnitsSold;
+      g.prods.add(r.ProductID);
+      if (r.Date === state.latestDate) {
+        const st = getStockVal(r);
+        if (st !== null) g.stockVal += st * r.UnitCost;
+      }
+    });
+    const groups = HEALTH_ORDER.map(h => hMap.get(h));
+
+    document.getElementById('s10-playbooks').innerHTML = `
+      <div class="play-card amber"><strong>1. Overstocked Slow Movers</strong><span><strong>Rule:</strong> Pause POs + 15–25% clearance bundles when stock &gt; 8 weeks cover.</span><span style="color:var(--text-muted);">Measure: Weeks of cover drops below 8; frees ₹20–30L cash.</span></div>
+      <div class="play-card red"><strong>2. Festive Stockout Stars</strong><span><strong>Rule:</strong> Build 3–4 weeks before Diwali &amp; Xmas; raise weekly restock targets.</span><span style="color:var(--text-muted);">Measure: Empty-shelf rate drops from 8.4% to &lt;5%.</span></div>
+      <div class="play-card green"><strong>3. Store-to-Online Rebalancing</strong><span><strong>Rule:</strong> Shift surplus units from slower ST03/ST04 stores to ONL01 &amp; ST01.</span><span style="color:var(--text-muted);">Measure: Higher sell-through without cutting full retail price.</span></div>`;
+
+    renderChart('s10-impact', tc => ({
+      tooltip: { trigger: 'axis', formatter: p => ttCard(p[0].name, 'Cash vs Sales comparison', [{ color: '#7C3AED', label: 'Latest Stock Value', value: fmtINR(p[0].value) }, { color: '#0D9488', label: '3-Yr Units Sold', value: fmtNum(p[1]?.value || 0) }]) },
+      grid: { left: 56, right: 56, top: 20, bottom: 26 },
+      xAxis: { type: 'category', data: groups.map(g => g.h), axisLabel: { color: tc.text, fontSize: 10.5 } },
+      yAxis: [{ type: 'value', axisLabel: { color: tc.text, fontSize: 10, formatter: v => fmtINR(v, true) }, splitLine: { lineStyle: { color: tc.grid } } }, { type: 'value', axisLabel: { color: tc.text, fontSize: 10 }, splitLine: { show: false } }],
+      series: [
+        { name: 'Stock Value', type: 'bar', data: groups.map(g => Math.round(g.stockVal)), itemStyle: { color: '#7C3AED', borderRadius: [4, 4, 0, 0] } },
+        { name: 'Units Sold', type: 'bar', yAxisIndex: 1, data: groups.map(g => g.sold), itemStyle: { color: '#0D9488', borderRadius: [4, 4, 0, 0] } }
+      ]
+    }), rows.length > 0);
+
+    const ovVal = hMap.get('Overstocked')?.stockVal || 0;
+    renderStory('s10-story', {
+      keyLabel: 'Overstocked Group Cash', keyValue: fmtINR(ovVal, true), keySub: `${hMap.get('Overstocked')?.prods.size || 0} products in Overstocked class`,
+      simpleWords: `Overstocked toys hold ${fmtINR(ovVal, true)} of inventory while generating a small fraction of unit sales.`,
+      bullets: [`Stockout-prone toys drive high demand yet run dry during peak weeks.`, `Rebalancing retail-to-online recovers margin before discounting.`],
+      why: 'Answers Q4: Matching the playbook to each product group avoids across-the-board cuts.',
+      actionLabel: 'What to do on Monday', actionText: 'Assign each of the 24 SKUs to its group owner and start weekly Monday stock reviews.'
+    });
+  }
+
+  function renderSlideByIndex(idx, rows, s) {
+    if (idx === 1) renderSlide2(rows, s);
+    else if (idx === 2) renderSlide3();
+    else if (idx === 3) renderSlide4(rows, s);
+    else if (idx === 4) renderSlide5(rows);
+    else if (idx === 5) renderSlide6(rows, s);
+    else if (idx === 6) renderSlide7(rows);
+    else if (idx === 7) renderSlide8(rows);
+    else if (idx === 8) renderSlide9();
+    else if (idx === 9) renderSlide10(rows);
+  }
+
+  let cachedFiltered = [];
+  let cachedSummary = null;
+
+  function updateAll() {
+    cachedFiltered = getFilteredRows();
+    cachedSummary = computeSummary(cachedFiltered);
+    buildSlicers();
+    updateFilterBanner(cachedFiltered);
+    applyExplainMode();
+    renderSlideByIndex(state.currentSlide, cachedFiltered, cachedSummary);
+    renderNotes();
+  }
+
+  function goToSlide(idx) {
+    if (idx < 0 || idx >= state.totalSlides) return;
+    state.currentSlide = idx;
+    document.querySelectorAll('.slide').forEach((el, i) => el.classList.toggle('active', i === idx));
+    document.getElementById('slide-counter').textContent = `Slide ${idx + 1} / ${state.totalSlides}`;
+    document.querySelectorAll('.slide-dot').forEach((d, i) => d.classList.toggle('active', i === idx));
+    renderSlideByIndex(idx, cachedFiltered, cachedSummary);
+    renderNotes();
+    requestAnimationFrame(() => {
+      Object.keys(state.charts).forEach(k => {
+        const el = document.getElementById(k);
+        if (el && el.offsetParent !== null && state.charts[k]) state.charts[k].resize();
+      });
+    });
+  }
+  window.tjGoSlide = goToSlide;
+
+  function renderNotes() {
+    const n = SLIDE_NOTES[state.currentSlide] || SLIDE_NOTES[0];
+    document.getElementById('notes-content').innerHTML = `
+      <div><strong>${n.title}</strong></div>
+      <div style="background:var(--bg-card-subtle);padding:10px;border-radius:6px;"><strong>What to say:</strong><br>${n.script}</div>
+      <div style="border-left:3px solid var(--color-accent);padding-left:10px;"><strong>Likely Manager Question:</strong><br><em>"${n.q}"</em><br><br><strong>Suggested Answer:</strong><br>${n.a}</div>`;
+  }
+
+  function openFocusModal(chartId) {
+    const src = state.charts[chartId];
+    if (!src) return;
+    document.getElementById('focus-modal').classList.add('open');
+    const fc = document.getElementById('focus-chart-container');
+    let inst = echarts.getInstanceByDom(fc);
+    if (inst) inst.dispose();
+    inst = echarts.init(fc);
+    inst.setOption(src.getOption(), true);
+    inst.resize();
+  }
+
+  function showDiagnostics() {
+    const checks = Object.keys(state.charts).map(k => {
+      const el = document.getElementById(k);
+      const w = el ? el.clientWidth : 0, h = el ? el.clientHeight : 0;
+      const warn = el && el.offsetParent !== null && (w < 100 || h < 100);
+      return `<tr><td><code>${k}</code></td><td>${w} × ${h}px</td><td><span class="badge-pill ${warn ? 'badge-red' : 'badge-green'}">${warn ? 'Under 100px' : 'OK'}</span></td></tr>`;
+    }).join('');
+    document.getElementById('diag-body').innerHTML = `<p style="font-size:13px;">Active rows: <strong>${fmtNum(cachedFiltered.length)}</strong> / ${fmtNum(state.rows.length)} · Active slide: <strong>${state.currentSlide + 1}</strong></p><table class="bi-table"><thead><tr><th>Chart ID</th><th>Size</th><th>Status</th></tr></thead><tbody>${checks || '<tr><td colspan="3">No charts initialized yet on current slide.</td></tr>'}</tbody></table>`;
+    document.getElementById('diag-modal').classList.add('open');
+  }
+
+  function wireUI() {
+    const dots = document.getElementById('slide-dots');
+    const ovGrid = document.getElementById('overview-grid');
+    SLIDE_NOTES.forEach((n, i) => {
+      const d = document.createElement('span');
+      d.className = 'slide-dot' + (i === 0 ? ' active' : '');
+      d.onclick = () => goToSlide(i);
+      dots.appendChild(d);
+      const t = document.createElement('div');
+      t.className = 'overview-tile';
+      t.innerHTML = `<span class="badge-pill badge-violet">Slide ${i + 1}</span><strong style="font-size:12.5px;">${n.title}</strong>`;
+      t.onclick = () => { goToSlide(i); document.getElementById('overview-modal').classList.remove('open'); };
+      ovGrid.appendChild(t);
+    });
+
+    document.getElementById('glossary-body').innerHTML = GLOSSARY.map(g => `<div style="border-bottom:1px solid var(--border-subtle);padding-bottom:8px;"><strong>${g.term}</strong> <span style="font-size:11.5px;color:var(--text-dim);">(${g.tech})</span><p style="font-size:12.5px;margin:3px 0;">${g.def}</p><span style="font-size:12px;color:var(--color-accent);">ToyJoy example: ${g.ex}</span></div>`).join('');
+
+    document.getElementById('btn-prev-slide').onclick = () => goToSlide(state.currentSlide - 1);
+    document.getElementById('btn-next-slide').onclick = () => goToSlide(state.currentSlide + 1);
+    document.getElementById('btn-reset-filters').onclick = () => {
+      state.filters.categories.clear(); state.filters.productId = ''; state.filters.productSearch = '';
+      state.filters.stores.clear(); state.filters.seasons.clear(); state.filters.years.clear(); state.filters.healths.clear();
+      document.getElementById('slicer-product-search').value = '';
+      updateAll();
+    };
+    document.getElementById('slicer-product-search').oninput = e => { state.filters.productSearch = e.target.value; updateAll(); };
+    document.getElementById('slicer-product-select').onchange = e => { state.filters.productId = e.target.value; updateAll(); };
+    document.getElementById('chk-exclude-blank').onchange = e => { state.filters.stockTreatment = e.target.checked ? 'exclude' : 'interp'; updateAll(); };
+    document.getElementById('btn-s3-interp').onclick = () => { state.filters.stockTreatment = 'interp'; document.getElementById('chk-exclude-blank').checked = false; updateAll(); };
+    document.getElementById('btn-s3-excl').onclick = () => { state.filters.stockTreatment = 'exclude'; document.getElementById('chk-exclude-blank').checked = true; updateAll(); };
+
+    document.getElementById('btn-s4-freq').onclick = () => { state.s4Freq = state.s4Freq === 'monthly' ? 'weekly' : 'monthly'; document.getElementById('btn-s4-freq').textContent = `View: ${state.s4Freq === 'monthly' ? 'Monthly' : 'Weekly'}`; renderSlide4(cachedFiltered, cachedSummary); };
+    document.getElementById('btn-s5-metric').onclick = () => { state.s5Metric = state.s5Metric === 'revenue' ? 'units' : 'revenue'; document.getElementById('btn-s5-metric').textContent = `Metric: ${state.s5Metric === 'revenue' ? 'Revenue' : 'Units'}`; renderSlide5(cachedFiltered); };
+    document.getElementById('btn-s5-view').onclick = () => {
+      state.s5TableMode = !state.s5TableMode;
+      document.getElementById('s5-charts-col').style.display = state.s5TableMode ? 'none' : 'flex';
+      document.getElementById('s5-table-col').style.display = state.s5TableMode ? 'flex' : 'none';
+      document.getElementById('btn-s5-view').textContent = state.s5TableMode ? 'Show Charts' : 'Show All 24 Table';
+    };
+    document.getElementById('s5-search').oninput = () => renderSlide5(cachedFiltered);
+    document.getElementById('btn-s5-export').onclick = () => {
+      const csv = ['ProductID,ProductName,Category,StoreID,Date,UnitsSold,UnitsInStock,UnitCost,UnitPrice,Season', ...cachedFiltered.slice(0, 5000).map(r => `${r.ProductID},"${r.ProductName}",${r.Category},${r.StoreID},${r.Date},${r.UnitsSold},${r.InterpStock},${r.UnitCost},${r.UnitPrice},${r.Season}`)].join('\n');
+      const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' })); a.download = 'toyjoy_filtered.csv'; a.click();
+    };
+
+    document.getElementById('s6-threshold').oninput = e => {
+      state.s6Threshold = Number(e.target.value);
+      document.getElementById('s6-thresh-val').textContent = `${state.s6Threshold} weeks`;
+      cachedSummary = computeSummary(cachedFiltered);
+      renderSlide6(cachedFiltered, cachedSummary);
+    };
+    document.getElementById('btn-s6-view').onclick = () => { state.s6View = state.s6View === 'bar' ? 'treemap' : 'bar'; document.getElementById('btn-s6-view').textContent = `View: ${state.s6View === 'bar' ? 'Bar Ranking' : 'Treemap'}`; renderSlide6(cachedFiltered, cachedSummary); };
+    document.getElementById('btn-s7-group').onclick = () => {
+      state.s7Group = state.s7Group === 'product' ? 'category' : state.s7Group === 'category' ? 'store' : 'product';
+      document.getElementById('btn-s7-group').textContent = `Group by: ${state.s7Group[0].toUpperCase() + state.s7Group.slice(1)}`;
+      renderSlide7(cachedFiltered);
+    };
+    ['sim-product', 'sim-store', 'sim-lt', 'sim-sl', 'sim-rp', 'sim-seasonal'].forEach(id => {
+      const el = document.getElementById(id);
+      if (el) el.addEventListener('input', renderSlide9);
+    });
+
+    document.getElementById('btn-explain').onclick = () => { state.explainSimply = !state.explainSimply; updateAll(); };
+    document.getElementById('btn-glossary').onclick = () => document.getElementById('glossary-modal').classList.add('open');
+    document.getElementById('btn-close-glossary').onclick = () => document.getElementById('glossary-modal').classList.remove('open');
+    document.getElementById('btn-slicers').onclick = () => document.getElementById('slicer-panel').classList.toggle('hidden');
+    document.getElementById('btn-zoom-in').onclick = () => { state.zoom = Math.min(1.25, +(state.zoom + 0.05).toFixed(2)); document.documentElement.style.setProperty('--zoom-multiplier', state.zoom); document.getElementById('zoom-label').textContent = `${Math.round(state.zoom * 100)}%`; };
+    document.getElementById('btn-zoom-out').onclick = () => { state.zoom = Math.max(0.85, +(state.zoom - 0.05).toFixed(2)); document.documentElement.style.setProperty('--zoom-multiplier', state.zoom); document.getElementById('zoom-label').textContent = `${Math.round(state.zoom * 100)}%`; };
+    document.getElementById('btn-meet').onclick = () => { state.meetingMode = !state.meetingMode; document.body.classList.toggle('meeting-mode', state.meetingMode); document.getElementById('slicer-panel').classList.toggle('hidden', state.meetingMode); };
+    document.getElementById('btn-theme').onclick = () => { state.darkTheme = !state.darkTheme; document.body.classList.toggle('dark-theme', state.darkTheme); renderSlideByIndex(state.currentSlide, cachedFiltered, cachedSummary); };
+    document.getElementById('btn-notes').onclick = () => document.getElementById('notes-drawer').classList.toggle('open');
+    document.getElementById('btn-close-notes').onclick = () => document.getElementById('notes-drawer').classList.remove('open');
+    document.getElementById('btn-overview').onclick = () => document.getElementById('overview-modal').classList.add('open');
+    document.getElementById('btn-close-overview').onclick = () => document.getElementById('overview-modal').classList.remove('open');
+    document.getElementById('btn-help').onclick = () => document.getElementById('help-modal').classList.add('open');
+    document.getElementById('btn-close-help').onclick = () => document.getElementById('help-modal').classList.remove('open');
+    document.getElementById('btn-close-diag').onclick = () => document.getElementById('diag-modal').classList.remove('open');
+    document.getElementById('btn-close-focus').onclick = () => document.getElementById('focus-modal').classList.remove('open');
+    document.getElementById('btn-print').onclick = () => window.print();
+    document.getElementById('btn-fullscreen').onclick = () => { if (!document.fullscreenElement) document.documentElement.requestFullscreen().catch(() => {}); else document.exitFullscreen(); };
+    document.querySelectorAll('.btn-focus').forEach(b => { b.onclick = () => openFocusModal(b.dataset.chart); });
+
+    document.addEventListener('mousemove', e => {
+      const sp = document.getElementById('meeting-spotlight');
+      if (state.meetingMode && sp) { sp.style.left = `${e.clientX}px`; sp.style.top = `${e.clientY}px`; }
+    });
+
+    document.addEventListener('keydown', e => {
+      if (['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target.tagName)) return;
+      if (e.key === 'ArrowRight' || e.key === ' ') { e.preventDefault(); goToSlide(state.currentSlide + 1); }
+      else if (e.key === 'ArrowLeft') { e.preventDefault(); goToSlide(state.currentSlide - 1); }
+      else if (e.key >= '1' && e.key <= '9') goToSlide(Number(e.key) - 1);
+      else if (e.key.toLowerCase() === 'm') document.getElementById('btn-meet').click();
+      else if (e.key.toLowerCase() === 'n') document.getElementById('btn-notes').click();
+      else if (e.key.toLowerCase() === 'g') document.getElementById('btn-overview').click();
+      else if (e.key.toLowerCase() === 'd') showDiagnostics();
+      else if (e.key.toLowerCase() === 'f') document.getElementById('btn-fullscreen').click();
+      else if (e.key === '?') document.getElementById('help-modal').classList.add('open');
+      else if (e.key === 'Escape') document.querySelectorAll('.modal-overlay.open').forEach(m => m.classList.remove('open'));
+    });
+
+    // Tour
+    const tourSteps = [
+      { t: '1. Plain-English Mode', b: 'Toggle "Explain Simply" in the header at any time to switch between executive language and technical inventory terms.' },
+      { t: '2. Click to Focus', b: 'Use the left filter rail—or click any table row—to isolate a single toy, category, store, or season across all 12 slides.' },
+      { t: '3. Story Panels & Simulator', b: 'Every analysis slide pairs charts with a live Story Panel, plus an interactive Reorder Simulator on Slide 9.' },
+      { t: '4. Video Call Ready', b: 'Press M for Meeting Mode (spotlight + larger text), N for Speaker Notes, or PDF for a clean 12-page 16:9 export.' }
+    ];
+    const showTour = sIdx => {
+      state.tourStep = sIdx;
+      document.getElementById('tour-title').textContent = tourSteps[sIdx].t;
+      document.getElementById('tour-text').textContent = tourSteps[sIdx].b;
+      document.getElementById('tour-step-lbl').textContent = `Step ${sIdx + 1} of 4`;
+      document.getElementById('btn-next-tour').textContent = sIdx === 3 ? 'Done' : 'Next →';
+      document.getElementById('tour-overlay').classList.add('open');
+    };
+    document.getElementById('btn-next-tour').onclick = () => {
+      if (state.tourStep < 3) showTour(state.tourStep + 1);
+      else { document.getElementById('tour-overlay').classList.remove('open'); localStorage.setItem('tj_tour_done', '1'); }
+    };
+    document.getElementById('btn-skip-tour').onclick = () => { document.getElementById('tour-overlay').classList.remove('open'); localStorage.setItem('tj_tour_done', '1'); };
+    document.getElementById('btn-restart-tour').onclick = () => { document.getElementById('help-modal').classList.remove('open'); showTour(0); };
+
+    const checkHash = () => { const m = window.location.hash.match(/^#slide-(\d+)$/); if (m) goToSlide(Number(m[1]) - 1); };
+    window.addEventListener('hashchange', checkHash);
+  }
+
+  function startApp(rawObjects, sourceLabel) {
+    processRawRows(rawObjects);
+    document.getElementById('data-status-text').textContent = `Data source: ${sourceLabel} · ${fmtNum(state.rows.length)} rows`;
+    wireUI();
+    cachedFiltered = getFilteredRows();
+    cachedSummary = computeSummary(cachedFiltered);
+    const m = window.location.hash.match(/^#slide-(\d+)$/);
+    if (m) state.currentSlide = Math.max(0, Math.min(state.totalSlides - 1, Number(m[1]) - 1));
+    updateAll();
+    goToSlide(state.currentSlide);
+  }
+
+  function init() {
+    fetch('./toyjoy_inventory.csv')
+      .then(res => { if (!res.ok) throw new Error('HTTP ' + res.status); return res.text(); })
+      .then(csvText => {
+        const parsed = Papa.parse(csvText, { header: true, skipEmptyLines: true });
+        startApp(parsed.data, 'toyjoy_inventory.csv (CSV)');
+      })
+      .catch(() => {
+        if (window.TOYJOY_DATA && Array.isArray(window.TOYJOY_DATA.rows)) {
+          const cols = window.TOYJOY_DATA.columns;
+          const objs = window.TOYJOY_DATA.rows.map(arr => {
+            const o = {};
+            cols.forEach((c, i) => { o[c] = arr[i]; });
+            return o;
+          });
+          startApp(objs, 'data.js (offline backup)');
+        } else {
+          document.getElementById('drop-zone').classList.add('open');
+          document.getElementById('csv-file-input').onchange = e => {
+            const file = e.target.files[0];
+            if (!file) return;
+            Papa.parse(file, { header: true, skipEmptyLines: true, complete: r => { document.getElementById('drop-zone').classList.remove('open'); startApp(r.data, file.name); } });
+          };
+        }
+      });
+  }
+
+  document.addEventListener('DOMContentLoaded', init);
 })();
